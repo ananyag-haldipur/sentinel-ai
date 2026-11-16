@@ -1,0 +1,25 @@
+<resources>
+    <string name="app_name">Sentinel AI</string>
+
+    <!-- Default development backend URL: 10.0.2.2 for Android Studio Emulator -->
+    <string name="backend_base_url">http://192.168.43.235:3000</string>
+    <string name="backend_cloud_url">https://ais-dev-4plm56bceauo3ihekaka7w-653723268713.asia-east1.run.app</string>
+
+    <!-- Notification Channels -->
+    <string name="sos_channel_id">sentinel_sos_channel</string>
+    <string name="sos_channel_name">Sentinel Emergency Alerts</string>
+    <string name="service_channel_id">sentinel_service_channel</string>
+    <string name="service_channel_name">Sentinel Background Guard</string>
+
+    <!-- Connection & Error Strings -->
+    <string name="error_connecting_title">Backend Connection Required</string>
+    <string name="error_connecting_msg">Unable to reach Sentinel AI backend. Ensure the server is running on port 3000. For physical devices over Wi-Fi, use your PC local IP (e.g. 192.168.x.x:3000) or connect to the Cloud URL.</string>
+    <string name="retry_button">Retry Connection</string>
+    <string name="use_cloud_url">Connect to Cloud URL</string>
+    <string name="enter_custom_ip">Set Local PC Wi-Fi IP</string>
+
+    <!-- Permission Explanations -->
+    <string name="permission_rationale_title">Safety Hardware Permissions</string>
+    <string name="permission_rationale_msg">Sentinel AI requires Location (for crime-risk geofencing &amp; SOS coordinates) and Microphone (on-device RAM decibel metering). Raw audio is never recorded or stored.</string>
+    <string name="grant_permissions">Grant Permissions</string>
+</resources>

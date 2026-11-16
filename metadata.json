@@ -1,0 +1,11 @@
+{
+  "name": "SENTINEL AI — Intelligent Personal Safety & Threat Anticipation System",
+  "description": "Intelligent Women Safety & Threat Anticipation System featuring Unsupervised Isolation Forest ML anomaly detection, Bengaluru crime-risk geospatial map, multi-modal sensor telemetry (decibel/jerk/temporal), instant 3-second SOS dispatch, Safety Readiness Center, Safety Sessions, and Gemini Guardian AI advisor.",
+  "requestFramePermissions": [
+    "geolocation",
+    "microphone"
+  ],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

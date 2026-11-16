@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Theme.SentinelAI" parent="Theme.MaterialComponents.DayNight.NoActionBar">
+        <item name="colorPrimary">@color/sentinel_cyan</item>
+        <item name="colorPrimaryVariant">@color/sentinel_surface</item>
+        <item name="colorOnPrimary">@color/white</item>
+        <item name="android:statusBarColor">@color/sentinel_dark</item>
+        <item name="android:windowBackground">@color/sentinel_dark</item>
+    </style>
+</resources>

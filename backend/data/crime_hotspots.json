@@ -1,0 +1,212 @@
+{
+  "metadata": {
+    "city": "Bengaluru (Bangalore), Karnataka, India",
+    "datasetName": "Bengaluru Urban Safety & Women Commute Risk Index (Academic Sample Dataset)",
+    "version": "1.4.0",
+    "lastUpdated": "2026-03-15",
+    "attribution": "Curated from open Bangalore City Police annual public safety advisories, transit junction crowd flow studies, and women commuter survey reports.",
+    "disclaimer": "Academic and demonstration dataset for Sentinel AI College Major Project. Does not constitute real-time 112 emergency dispatch telemetry. Use official Karnataka Police emergency number 112 in real emergencies.",
+    "center": {
+      "lat": 12.9716,
+      "lng": 77.5946,
+      "zoom": 12
+    }
+  },
+  "hotspots": [
+    {
+      "id": "blr-hotspot-01",
+      "name": "Krantivira Sangolli Rayanna (Majestic) Transit Hub",
+      "zone": "Central Bengaluru / Kempegowda Bus Station",
+      "lat": 12.9767,
+      "lng": 77.5713,
+      "radiusMeters": 600,
+      "riskLevel": "HIGH",
+      "historicalIncidentsCount": 142,
+      "peakDangerHours": "21:30 - 05:00",
+      "lightingRating": 2,
+      "policeStationNearby": "Upparpet Police Station",
+      "stationDistanceKm": 0.4,
+      "description": "Massive multi-modal transit junction with poorly illuminated subway underpasses, high pickpocketing, and harassment reports during late night train arrival surges.",
+      "tips": [
+        "Avoid using pedestrian subways after 22:00; use surface crossing with security guards.",
+        "Wait inside the well-lit BMTC control room waiting lobby.",
+        "Pre-book app cabs rather than boarding unmetered autos near the flyover."
+      ]
+    },
+    {
+      "id": "blr-hotspot-02",
+      "name": "Kalasipalya & KR Market Flower Yard Alleyways",
+      "zone": "South-Central Bengaluru",
+      "lat": 12.9634,
+      "lng": 77.5772,
+      "radiusMeters": 500,
+      "riskLevel": "HIGH",
+      "historicalIncidentsCount": 118,
+      "peakDangerHours": "20:00 - 04:30",
+      "lightingRating": 1,
+      "policeStationNearby": "City Market Police Station",
+      "stationDistanceKm": 0.3,
+      "description": "Dense wholesale market with narrow blind alleys, uneven truck parking, broken sodium lamps, and zero CCTV coverage along the wholesale vegetable sheds.",
+      "tips": [
+        "Stick strictly to the main Mysore Road arterial corridor.",
+        "Do not navigate alone through wholesale godown paths after sunset.",
+        "Nearest safe police outpost is at City Market Circle."
+      ]
+    },
+    {
+      "id": "blr-hotspot-03",
+      "name": "Silk Board Junction & Madiwala Lake Perimeter",
+      "zone": "South Bengaluru / Hosur Road",
+      "lat": 12.9176,
+      "lng": 77.6238,
+      "radiusMeters": 650,
+      "riskLevel": "HIGH",
+      "historicalIncidentsCount": 97,
+      "peakDangerHours": "22:00 - 04:00",
+      "lightingRating": 2,
+      "policeStationNearby": "Madiwala Police Station",
+      "stationDistanceKm": 0.8,
+      "description": "Major traffic bottleneck with dark service roads along Madiwala lake boundary. Low pedestrian footfall at night with isolated bus stops.",
+      "tips": [
+        "Stay near the illuminated traffic control booth at Silk Board junction.",
+        "Avoid walking along the lake park perimeter fence after 20:00.",
+        "Keep mobile location sharing active when awaiting Hosur-bound cabs."
+      ]
+    },
+    {
+      "id": "blr-hotspot-04",
+      "name": "Shivajinagar Bus Station & Russell Market Backside",
+      "zone": "Cantonment Bengaluru",
+      "lat": 12.9857,
+      "lng": 77.6053,
+      "radiusMeters": 450,
+      "riskLevel": "HIGH",
+      "historicalIncidentsCount": 89,
+      "peakDangerHours": "21:00 - 03:30",
+      "lightingRating": 2,
+      "policeStationNearby": "Shivajinagar Police Station",
+      "stationDistanceKm": 0.3,
+      "description": "Crowded market during daytime which becomes desolate after 21:30 with poorly maintained street lighting near the beef market lane.",
+      "tips": [
+        "Remain in the front apron of Shivajinagar BMTC depot.",
+        "Avoid Broadway and Haines Road side alleys.",
+        "Approach the police beat point at Bowring Hospital gate if feeling unsafe."
+      ]
+    },
+    {
+      "id": "blr-hotspot-05",
+      "name": "Peenya 2nd Stage Industrial Corridor",
+      "zone": "North-West Bengaluru",
+      "lat": 13.0285,
+      "lng": 77.5186,
+      "radiusMeters": 800,
+      "riskLevel": "HIGH",
+      "historicalIncidentsCount": 105,
+      "peakDangerHours": "20:30 - 05:00",
+      "lightingRating": 1,
+      "policeStationNearby": "Peenya Police Station",
+      "stationDistanceKm": 1.1,
+      "description": "Heavy industrial manufacturing zone with very long stretches between factories, no commercial shops open at night, and dark truck bays.",
+      "tips": [
+        "Never commute on foot; use company escort or certified rideshares.",
+        "Keep Sentinel AI background motion monitoring armed.",
+        "Nearest safe 24/7 point is the Peenya Metro Station entrance."
+      ]
+    },
+    {
+      "id": "blr-hotspot-06",
+      "name": "Marathahalli Multiplex & Bridge Service Road",
+      "zone": "East Bengaluru / Outer Ring Road",
+      "lat": 12.9562,
+      "lng": 77.7011,
+      "radiusMeters": 550,
+      "riskLevel": "MODERATE",
+      "historicalIncidentsCount": 64,
+      "peakDangerHours": "23:00 - 04:00",
+      "lightingRating": 3,
+      "policeStationNearby": "HAL Police Station",
+      "stationDistanceKm": 1.4,
+      "description": "Subway beneath the Marathahalli flyover is poorly illuminated and suffers from erratic lighting. Isolated auto-rickshaw pickup spots.",
+      "tips": [
+        "Avoid the lower subway ramp under the flyover when lone commuting.",
+        "Cross over the bridge using the signalized surface crossing."
+      ]
+    },
+    {
+      "id": "blr-hotspot-07",
+      "name": "Koramangala 80 Feet Road & Sony World Signal",
+      "zone": "South-East Bengaluru",
+      "lat": 12.9352,
+      "lng": 77.6245,
+      "radiusMeters": 400,
+      "riskLevel": "LOW",
+      "historicalIncidentsCount": 28,
+      "peakDangerHours": "01:00 - 04:00",
+      "lightingRating": 4,
+      "policeStationNearby": "Koramangala Police Station",
+      "stationDistanceKm": 0.6,
+      "description": "High restaurant and nightlife activity until midnight with frequent police patrols and CCTV coverage. Safe pedestrian zone.",
+      "tips": [
+        "Main commercial artery is well-lit; side residential lanes have lower lighting.",
+        "Pink Hoysala police patrol frequently stationed at Sony Signal."
+      ]
+    },
+    {
+      "id": "blr-hotspot-08",
+      "name": "Indiranagar 100 Feet Road Corridor",
+      "zone": "East Bengaluru",
+      "lat": 12.9719,
+      "lng": 77.6412,
+      "radiusMeters": 400,
+      "riskLevel": "LOW",
+      "historicalIncidentsCount": 22,
+      "peakDangerHours": "01:30 - 04:30",
+      "lightingRating": 5,
+      "policeStationNearby": "Indiranagar Police Station",
+      "stationDistanceKm": 0.5,
+      "description": "Commercial shopping and cafe boulevard. Well-lit sidewalks, active street traffic, and visible police beat points.",
+      "tips": [
+        "Designated safe zone with multiple late-night cafes.",
+        "CMH Road Metro Station provides safe transit connection until 23:30."
+      ]
+    },
+    {
+      "id": "blr-hotspot-09",
+      "name": "Whitefield Kadugodi Station Approach Road",
+      "zone": "East Bengaluru",
+      "lat": 12.9984,
+      "lng": 77.7612,
+      "radiusMeters": 500,
+      "riskLevel": "MODERATE",
+      "historicalIncidentsCount": 54,
+      "peakDangerHours": "21:30 - 04:30",
+      "lightingRating": 2,
+      "policeStationNearby": "Kadugodi Police Station",
+      "stationDistanceKm": 0.9,
+      "description": "Constructing metro and railway overbridge leads to dark unpaved detour lanes with unlit stretches between tech parks and station entrance.",
+      "tips": [
+        "Stay on the main Hope Farm to Kadugodi bus corridor.",
+        "Do not take unpaved shortcuts behind railway siding tracks."
+      ]
+    },
+    {
+      "id": "blr-hotspot-10",
+      "name": "Yeshwanthpur Railway Station 2nd Entry",
+      "zone": "North Bengaluru",
+      "lat": 13.0232,
+      "lng": 77.5501,
+      "radiusMeters": 500,
+      "riskLevel": "MODERATE",
+      "historicalIncidentsCount": 61,
+      "peakDangerHours": "22:00 - 04:30",
+      "lightingRating": 3,
+      "policeStationNearby": "Yeshwanthpur Police Station",
+      "stationDistanceKm": 0.5,
+      "description": "Secondary rear entrance to the terminal station lacks the dense police presence of the main portico.",
+      "tips": [
+        "Use Platform 1 main entrance on Tumkur Road whenever arriving past 22:00.",
+        "Yeshwanthpur Metro station provides direct skywalk connection."
+      ]
+    }
+  ]
+}

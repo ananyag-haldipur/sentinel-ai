@@ -1,0 +1,7 @@
+node_modules
+android/.gradle
+android/app/build
+dist
+.git
+.github
+*.log

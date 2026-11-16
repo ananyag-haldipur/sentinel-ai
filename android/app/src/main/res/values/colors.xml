@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="sentinel_dark">#020617</color>
+    <color name="sentinel_surface">#0f172a</color>
+    <color name="sentinel_card">#1e293b</color>
+    <color name="sentinel_cyan">#06b6d4</color>
+    <color name="sentinel_teal">#14b8a6</color>
+    <color name="sentinel_red">#dc2626</color>
+    <color name="slate_400">#94a3b8</color>
+    <color name="slate_700">#334155</color>
+    <color name="white">#ffffff</color>
+</resources>
