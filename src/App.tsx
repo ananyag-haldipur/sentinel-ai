@@ -272,37 +272,68 @@ export default function App() {
     }
   }, [settings.autoSosOnCriticalAnomaly, settings.motionJerkThreshold, settings.audioDistressThreshold]);
 
-  // Geolocation Handler
-  const requestLocation = () => {
-    if (!navigator.geolocation) {
-      alert('Geolocation API is not supported in this browser.');
-      return;
-    }
-    navigator.geolocation.getCurrentPosition(
-      (pos) => {
+  // Geolocation Handler with automatic Wi-Fi/Network fallback for indoor & desktop devices
+  const requestLocation = (): Promise<{ lat: number; lng: number; accuracy: number } | null> => {
+    return new Promise((resolve) => {
+      if (!navigator.geolocation) {
+        alert('Geolocation API is not supported in this browser.');
+        resolve(null);
+        return;
+      }
+
+      const onSuccess = (pos: GeolocationPosition) => {
         const nowIso = new Date().toISOString();
+        const coords = {
+          lat: pos.coords.latitude,
+          lng: pos.coords.longitude,
+          accuracy: pos.coords.accuracy,
+        };
         setSensors((prev) => ({
           ...prev,
           gpsActive: true,
           gpsPermission: 'granted',
-          lat: pos.coords.latitude,
-          lng: pos.coords.longitude,
-          accuracy: pos.coords.accuracy,
+          lat: coords.lat,
+          lng: coords.lng,
+          accuracy: coords.accuracy,
           speed: pos.coords.speed || 1.3,
           lastGpsReadingTime: nowIso,
+          gpsError: undefined,
         }));
         showToast(`GPS fix acquired (±${Math.round(pos.coords.accuracy)}m)`);
-      },
-      (err) => {
-        console.warn('Geolocation denied or unavailable:', err.message);
-        setSensors((prev) => ({
-          ...prev,
-          gpsPermission: 'denied',
-          gpsError: err.message,
-        }));
-      },
-      { enableHighAccuracy: true, timeout: 10000, maximumAge: 60000 }
-    );
+        resolve(coords);
+      };
+
+      navigator.geolocation.getCurrentPosition(
+        onSuccess,
+        (err) => {
+          // If high-accuracy GPS timed out or is unavailable (common indoors / on laptops), retry with network location
+          if (err.code === err.TIMEOUT || err.code === err.POSITION_UNAVAILABLE) {
+            navigator.geolocation.getCurrentPosition(
+              onSuccess,
+              (fallbackErr) => {
+                console.warn('Geolocation fallback unavailable:', fallbackErr.message);
+                setSensors((prev) => ({
+                  ...prev,
+                  gpsPermission: fallbackErr.code === fallbackErr.PERMISSION_DENIED ? 'denied' : prev.gpsPermission,
+                  gpsError: fallbackErr.message,
+                }));
+                resolve(null);
+              },
+              { enableHighAccuracy: false, timeout: 6000, maximumAge: 180000 }
+            );
+          } else {
+            console.warn('Geolocation denied:', err.message);
+            setSensors((prev) => ({
+              ...prev,
+              gpsPermission: 'denied',
+              gpsError: err.message,
+            }));
+            resolve(null);
+          }
+        },
+        { enableHighAccuracy: true, timeout: 6000, maximumAge: 60000 }
+      );
+    });
   };
 
   const handleToggleGps = () => {
@@ -487,49 +518,88 @@ export default function App() {
         showToast('Speech keywords not supported in this browser; decibel guard active.');
       }
 
-      // Gemini Multimodal Audio Analyzer (runs 2.5s clips when Gemini API is configured & voice activity is heard)
+      // Gemini Multimodal Audio Analyzer (self-contained 2.5s clips so every clip has a valid WebM header)
       if (backendHealth?.geminiConfigured && typeof MediaRecorder !== 'undefined') {
-        try {
-          const recorder = new MediaRecorder(stream);
-          mediaRecorderRef.current = recorder;
-          recorder.ondataavailable = async (ev) => {
-            if (!micDesiredActiveRef.current || ev.data.size < 1000) return;
-            if (sensorsRef.current.currentAudioLevel < 10 || voiceChunkInFlightRef.current) return;
-            if (Date.now() - lastVoiceTriggerRef.current < 5000) return;
+        const recordNextClip = () => {
+          if (!micDesiredActiveRef.current || !audioStreamRef.current?.active) return;
+          try {
+            const recorder = new MediaRecorder(stream);
+            mediaRecorderRef.current = recorder;
+            const chunks: BlobPart[] = [];
+            let peakRms = 0;
 
-            voiceChunkInFlightRef.current = true;
-            try {
-              const buf = await ev.data.arrayBuffer();
-              const bytes = new Uint8Array(buf);
-              let binary = '';
-              for (let i = 0; i < bytes.length; i++) binary += String.fromCharCode(bytes[i]);
-              const base64 = btoa(binary);
-              const res = await api.analyzeVoiceAudio(base64, ev.data.type || 'audio/webm');
-              if (res.transcript) {
-                setSensors((prev) => ({ ...prev, lastDistressPhrase: res.transcript }));
-                const scored = scoreDistressContext({
-                  transcript: res.transcript,
-                  asrConfidence: res.confidence ?? 0.85,
-                  isFinal: true,
-                  audioRms: sensorsRef.current.currentAudioLevel,
-                  motionJerk: sensorsRef.current.currentMotionMagnitude,
-                  currentRiskLevel: assessmentRef.current?.riskLevel || 'LOW',
-                  hourOfDay: new Date().getHours(),
-                  inActiveSession: Boolean(activeSessionRef.current),
-                });
-                if (scored.shouldTriggerSos || (res.isDistress && (res.confidence ?? 0) >= 0.75)) {
-                  lastVoiceTriggerRef.current = Date.now();
-                  showToast(`AI Voice SOS (${res.language || scored.languageName}): "${res.transcript}"`);
-                  setSosModalOpen(true);
-                }
+            const peakMonitor = setInterval(() => {
+              if (sensorsRef.current.currentAudioLevel > peakRms) {
+                peakRms = sensorsRef.current.currentAudioLevel;
               }
-            } catch (_) {
-            } finally {
-              voiceChunkInFlightRef.current = false;
-            }
-          };
-          recorder.start(2500);
-        } catch (_) {}
+            }, 150);
+
+            recorder.ondataavailable = (ev) => {
+              if (ev.data.size > 0) chunks.push(ev.data);
+            };
+
+            recorder.onstop = async () => {
+              clearInterval(peakMonitor);
+              const blob = new Blob(chunks, { type: recorder.mimeType || 'audio/webm' });
+
+              // Start next clip immediately so there are no gaps
+              if (micDesiredActiveRef.current && audioStreamRef.current?.active) {
+                recordNextClip();
+              }
+
+              if (
+                blob.size < 1000 ||
+                peakRms < 8 ||
+                voiceChunkInFlightRef.current ||
+                Date.now() - lastVoiceTriggerRef.current < 5000
+              ) {
+                return;
+              }
+
+              voiceChunkInFlightRef.current = true;
+              try {
+                const buf = await blob.arrayBuffer();
+                const bytes = new Uint8Array(buf);
+                let binary = '';
+                for (let i = 0; i < bytes.length; i++) binary += String.fromCharCode(bytes[i]);
+                const base64 = btoa(binary);
+                const res = await api.analyzeVoiceAudio(base64, blob.type || 'audio/webm');
+                if (res.transcript) {
+                  setSensors((prev) => ({ ...prev, lastDistressPhrase: res.transcript }));
+                  const scored = scoreDistressContext({
+                    transcript: res.transcript,
+                    asrConfidence: res.confidence ?? 0.85,
+                    isFinal: true,
+                    audioRms: peakRms,
+                    motionJerk: sensorsRef.current.currentMotionMagnitude,
+                    currentRiskLevel: assessmentRef.current?.riskLevel || 'LOW',
+                    hourOfDay: new Date().getHours(),
+                    inActiveSession: Boolean(activeSessionRef.current),
+                  });
+                  if (scored.shouldTriggerSos || (res.isDistress && (res.confidence ?? 0) >= 0.7)) {
+                    lastVoiceTriggerRef.current = Date.now();
+                    showToast(
+                      `AI Voice SOS (${res.language || scored.languageName}): "${res.transcript}"`
+                    );
+                    setSosModalOpen(true);
+                  }
+                }
+              } catch (_) {
+              } finally {
+                voiceChunkInFlightRef.current = false;
+              }
+            };
+
+            recorder.start();
+            setTimeout(() => {
+              if (recorder.state === 'recording') {
+                try { recorder.stop(); } catch (_) {}
+              }
+            }, 2500);
+          } catch (_) {}
+        };
+
+        recordNextClip();
       }
 
       setSensors((prev) => ({ ...prev, micActive: true, micPermission: 'granted' }));
@@ -708,10 +778,21 @@ export default function App() {
 
   // SOS Execution
   const handleConfirmSos = async () => {
+    let lat = sensors.lat;
+    let lng = sensors.lng;
+    let accuracy = sensors.accuracy;
+    if ((!lat || !lng)) {
+      const fresh = await requestLocation();
+      if (fresh) {
+        lat = fresh.lat;
+        lng = fresh.lng;
+        accuracy = fresh.accuracy;
+      }
+    }
     const res = await api.triggerSos({
-      lat: sensors.lat,
-      lng: sensors.lng,
-      accuracy: sensors.accuracy,
+      lat,
+      lng,
+      accuracy,
       reason: 'Manual SOS button activated by user',
     });
     const refreshed = await api.getSafetyHistory();
@@ -875,6 +956,7 @@ export default function App() {
             onRefreshTelemetry={handleReScanTelemetry}
             voiceLang={voiceLang}
             onChangeVoiceLang={handleChangeVoiceLang}
+            geminiConfigured={Boolean(backendHealth?.geminiConfigured)}
           />
         )}
 
@@ -1033,6 +1115,7 @@ export default function App() {
         isOpen={checkInModalOpen}
         onClose={() => setCheckInModalOpen(false)}
         sensors={sensors}
+        onRequestLocation={requestLocation}
         onSuccess={async () => {
           const refreshed = await api.getSafetyHistory();
           setHistoryEvents(refreshed);

@@ -161,7 +161,7 @@ export const StatusRing: React.FC<StatusRingProps> = ({
           onClick={onOpenExplainer}
           className="min-h-[40px] px-3 rounded-[12px] text-[14px] font-semibold text-accent hover:bg-accent/10 inline-flex items-center gap-1 transition-colors cursor-pointer"
         >
-          <span>Why this level?</span>
+          <span>Permissions &amp; Signals</span>
           <ChevronRight className="w-4 h-4" />
         </button>
       </div>

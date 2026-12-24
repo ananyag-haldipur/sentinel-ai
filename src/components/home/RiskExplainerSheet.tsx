@@ -21,6 +21,7 @@ interface RiskExplainerSheetProps {
   onToggleMotion: () => void;
   voiceLang?: string;
   onChangeVoiceLang?: (lang: string) => void;
+  geminiConfigured?: boolean;
 }
 
 export const RiskExplainerSheet: React.FC<RiskExplainerSheetProps> = ({
@@ -33,6 +34,7 @@ export const RiskExplainerSheet: React.FC<RiskExplainerSheetProps> = ({
   onToggleMotion,
   voiceLang = 'en-IN',
   onChangeVoiceLang,
+  geminiConfigured = false,
 }) => {
   const factors = assessment?.factors || [];
 
@@ -65,8 +67,8 @@ export const RiskExplainerSheet: React.FC<RiskExplainerSheetProps> = ({
     <Sheet
       isOpen={isOpen}
       onClose={onClose}
-      title="Why this level?"
-      subtitle="Plain summary of what your phone sensors see right now"
+      title="Permissions & Signals"
+      subtitle="Enable location, microphone, and see what sensors detect"
     >
       <div className="space-y-5">
         {/* Contributing Factors as Plain Sentences */}
@@ -174,25 +176,34 @@ export const RiskExplainerSheet: React.FC<RiskExplainerSheetProps> = ({
               </button>
             </div>
 
-            {onChangeVoiceLang && (
+            {geminiConfigured ? (
               <div className="px-4 py-3 flex items-center justify-between gap-3">
                 <span className="text-[13px] text-ink-2">Voice language</span>
-                <select
-                  value={voiceLang}
-                  onChange={(e) => onChangeVoiceLang(e.target.value)}
-                  aria-label="Voice recognition language"
-                  className="min-h-[36px] px-2.5 bg-bg border border-border rounded-[10px] text-[13px] font-medium text-ink focus:outline-none focus:border-accent"
-                >
-                  <option value="en-IN">English (India)</option>
-                  <option value="hi-IN">Hindi (हिन्दी)</option>
-                  <option value="kn-IN">Kannada (ಕನ್ನಡ)</option>
-                  <option value="ta-IN">Tamil (தமிழ்)</option>
-                  <option value="te-IN">Telugu (తెలుగు)</option>
-                  <option value="ml-IN">Malayalam (മലയാളം)</option>
-                  <option value="mr-IN">Marathi (मराठी)</option>
-                  <option value="bn-IN">Bengali (বাংলা)</option>
-                </select>
+                <span className="text-[13px] font-semibold text-risk-low">
+                  Automatic (AI · All languages)
+                </span>
               </div>
+            ) : (
+              onChangeVoiceLang && (
+                <div className="px-4 py-3 flex items-center justify-between gap-3">
+                  <span className="text-[13px] text-ink-2">Voice language</span>
+                  <select
+                    value={voiceLang}
+                    onChange={(e) => onChangeVoiceLang(e.target.value)}
+                    aria-label="Voice recognition language"
+                    className="min-h-[36px] px-2.5 bg-bg border border-border rounded-[10px] text-[13px] font-medium text-ink focus:outline-none focus:border-accent"
+                  >
+                    <option value="en-IN">English (India)</option>
+                    <option value="hi-IN">Hindi (हिन्दी)</option>
+                    <option value="kn-IN">Kannada (ಕನ್ನಡ)</option>
+                    <option value="ta-IN">Tamil (தமிழ்)</option>
+                    <option value="te-IN">Telugu (తెలుగు)</option>
+                    <option value="ml-IN">Malayalam (മലയാളം)</option>
+                    <option value="mr-IN">Marathi (मराठी)</option>
+                    <option value="bn-IN">Bengali (বাংলা)</option>
+                  </select>
+                </div>
+              )
             )}
           </div>
           <p className="text-[12px] text-ink-3">

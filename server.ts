@@ -180,22 +180,17 @@ if (countCheck.count === 0) {
 }
 
 // Gemini Client initialization
-const geminiApiKey = process.env.GEMINI_API_KEY || '';
+const geminiApiKey = (process.env.GEMINI_API_KEY || '').trim();
 const ai = new GoogleGenAI({
   apiKey: geminiApiKey,
-  httpOptions: {
-    headers: {
-      'User-Agent': 'aistudio-build',
-    },
-  },
 });
 
-// Primary model and fallback ladder
+// Valid public Gemini API model ladder
 const GEMINI_MODELS = [
-  'gemini-3.6-flash',
-  'gemini-3.1-flash-lite',
+  'gemini-2.5-flash',
+  'gemini-2.5-flash-lite',
+  'gemini-2.0-flash',
   'gemini-flash-latest',
-  'gemini-3.7-flash',
 ];
 
 async function callGeminiGuardianWithFallback(prompt: string, context?: string): Promise<{ text: string; model: string }> {
@@ -1024,7 +1019,7 @@ async function startServer() {
     }
   });
 
-  // 13b. Multilingual Voice Audio Analysis (Gemini Multimodal Audio)
+  // 13b. Multilingual Voice Audio Analysis (Gemini Multimodal Audio — auto-detects all languages)
   app.post('/api/voice/analyze', async (req, res) => {
     const userId = getAuthUserId(req, res); if (!userId) return;
     const { audioBase64, mimeType } = req.body || {};
@@ -1035,45 +1030,53 @@ async function startServer() {
       return res.json({ configured: false, transcript: '', isDistress: false });
     }
 
-    try {
-      const ai = new GoogleGenAI({ apiKey: geminiApiKey });
-      const response = await ai.models.generateContent({
-        model: 'gemini-2.5-flash',
-        contents: [
-          {
-            role: 'user',
-            parts: [
-              {
-                inlineData: {
-                  mimeType: typeof mimeType === 'string' ? mimeType : 'audio/webm',
-                  data: audioBase64,
-                },
-              },
-              {
-                text: 'Listen to this short audio clip. Transcribe what is spoken in its original language or romanized form (supports English, Kannada, Hindi, Tamil, Telugu, Malayalam, Marathi, Bengali, or mixed speech). Respond ONLY with valid JSON: {"transcript":"...","language":"...","isDistress":true|false,"confidence":0.0-1.0}. Mark isDistress true ONLY if the speaker is asking for emergency help (e.g. help me, save me, kaapaadi, sahaya maadi, nannannu ulisi, bachao, mujhe bachao, meri madad karo, kaapathunga, kaapaadandi, rakshikku, vachva).',
-              },
-            ],
-          },
-        ],
-      });
+    const cleanMime = typeof mimeType === 'string' ? mimeType.split(';')[0] : 'audio/webm';
+    let lastErr: any = null;
 
-      const raw = (response.text || '').trim().replace(/^```json\s*|\s*```$/g, '');
-      const parsed = JSON.parse(raw);
-      return res.json({
-        configured: true,
-        transcript: parsed.transcript || '',
-        language: parsed.language || 'unknown',
-        isDistress: Boolean(parsed.isDistress),
-        confidence: typeof parsed.confidence === 'number' ? parsed.confidence : 0.75,
-      });
-    } catch (err: any) {
-      return res.status(200).json({
-        configured: true,
-        transcript: '',
-        isDistress: false,
-        error: err.message,
-      });
+    for (const model of GEMINI_MODELS) {
+      try {
+        const response = await ai.models.generateContent({
+          model,
+          contents: [
+            {
+              role: 'user',
+              parts: [
+                {
+                  inlineData: {
+                    mimeType: cleanMime,
+                    data: audioBase64,
+                  },
+                },
+                {
+                  text: 'Listen to this short audio clip. Automatically detect the spoken language (English, Kannada, Hindi, Tamil, Telugu, Malayalam, Marathi, Bengali, or mixed speech) and transcribe what is spoken. Respond ONLY with valid JSON: {"transcript":"...","language":"...","isDistress":true|false,"confidence":0.0-1.0}. Mark isDistress true ONLY if the speaker is asking for emergency help (e.g. help me, save me, kaapaadi, sahaya maadi, nannannu ulisi, bachao, mujhe bachao, meri madad karo, kaapathunga, kaapaadandi, rakshikku, vachva).',
+                },
+              ],
+            },
+          ],
+        });
+
+        const raw = (response.text || '').trim().replace(/^```json\s*|\s*```$/g, '');
+        const parsed = JSON.parse(raw);
+        return res.json({
+          configured: true,
+          model,
+          transcript: parsed.transcript || '',
+          language: parsed.language || 'unknown',
+          isDistress: Boolean(parsed.isDistress),
+          confidence: typeof parsed.confidence === 'number' ? parsed.confidence : 0.75,
+        });
+      } catch (err: any) {
+        lastErr = err;
+        console.warn(`[Voice AI] Model ${model} failed: ${err.message || err}`);
+      }
     }
+
+    return res.status(200).json({
+      configured: true,
+      transcript: '',
+      isDistress: false,
+      error: lastErr?.message || 'All Gemini audio models failed',
+    });
   });
 
   // 14. User Settings

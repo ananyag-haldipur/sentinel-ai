@@ -39,6 +39,7 @@ interface HomeViewProps {
   onRefreshTelemetry: () => void;
   voiceLang?: string;
   onChangeVoiceLang?: (lang: string) => void;
+  geminiConfigured?: boolean;
 }
 
 export const HomeView: React.FC<HomeViewProps> = ({
@@ -57,6 +58,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
   onRefreshTelemetry,
   voiceLang = 'en-IN',
   onChangeVoiceLang,
+  geminiConfigured = false,
 }) => {
   const [explainerOpen, setExplainerOpen] = useState(false);
   const [updatedSecondsAgo, setUpdatedSecondsAgo] = useState(0);
@@ -320,6 +322,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
         onToggleMotion={onToggleMotion}
         voiceLang={voiceLang}
         onChangeVoiceLang={onChangeVoiceLang}
+        geminiConfigured={geminiConfigured}
       />
     </div>
   );
