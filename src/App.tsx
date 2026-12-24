@@ -8,6 +8,7 @@ import { SettingsView } from './components/SettingsView';
 import { SafetyReadinessView } from './components/SafetyReadinessView';
 import { SafetySessionView } from './components/SafetySessionView';
 import { LoginModal } from './components/LoginModal';
+import { AuthLandingPage } from './components/AuthLandingPage';
 import { SosModal } from './components/emergency/SosModal';
 import { SafetyCheckInModal } from './components/SafetyCheckInModal';
 import { ThemeProvider } from './components/ui/ThemeContext';
@@ -41,6 +42,7 @@ export default function App() {
     () => localStorage.getItem('sentinel_voice_lang') || 'en-IN'
   );
   const [user, setUser] = useState<User | null>(null);
+  const [authChecked, setAuthChecked] = useState<boolean>(false);
   const [assessment, setAssessment] = useState<RiskAssessment | null>(null);
   const [contacts, setContacts] = useState<EmergencyContact[]>([]);
   const [hotspots, setHotspots] = useState<CrimeHotspot[]>([]);
@@ -182,42 +184,49 @@ export default function App() {
     }
   };
 
-  // Initial Data Fetch
+  // Initial Data Fetch (strictly gated behind authenticated session)
   useEffect(() => {
     async function initData() {
       try {
-        const health = await api.checkHealth();
-        setBackendHealth(health);
-      } catch (err) {
-        console.warn('Backend health check error:', err);
-      }
+        try {
+          const health = await api.checkHealth();
+          setBackendHealth(health);
+        } catch (err) {
+          console.warn('Backend health check error:', err);
+        }
 
-      const currentUser = await api.getCurrentUser();
-      if (currentUser) {
+        const currentUser = await api.getCurrentUser();
+        if (!currentUser) {
+          setUser(null);
+          return;
+        }
+
         setUser(currentUser);
-      }
 
-      try {
-        const hotspotRes = await api.getRiskHotspots();
-        setHotspots(hotspotRes.hotspots || []);
-      } catch (e) {
-        console.error('Failed to load hotspots', e);
-      }
+        try {
+          const hotspotRes = await api.getRiskHotspots();
+          setHotspots(hotspotRes.hotspots || []);
+        } catch (e) {
+          console.error('Failed to load hotspots', e);
+        }
 
-      await loadUserData();
+        await loadUserData();
 
-      try {
-        const initialRisk = await api.evaluateRisk({
-          walking_speed: 1.3,
-          accel_variance: 1.5,
-          hour_of_day: new Date().getHours() + new Date().getMinutes() / 60,
-          ambient_rms_energy: 20.0,
-          crime_zone_proximity: 0.1,
-          isolation_score: 0.15,
-        });
-        setAssessment(initialRisk);
-      } catch (e) {
-        console.error('Failed initial risk evaluation', e);
+        try {
+          const initialRisk = await api.evaluateRisk({
+            walking_speed: 1.3,
+            accel_variance: 1.5,
+            hour_of_day: new Date().getHours() + new Date().getMinutes() / 60,
+            ambient_rms_energy: 20.0,
+            crime_zone_proximity: 0.1,
+            isolation_score: 0.15,
+          });
+          setAssessment(initialRisk);
+        } catch (e) {
+          console.error('Failed initial risk evaluation', e);
+        }
+      } finally {
+        setAuthChecked(true);
       }
     }
 
@@ -870,6 +879,46 @@ export default function App() {
     (!sensors.micActive ? 1 : 0) +
     (!sensors.motionActive ? 1 : 0);
 
+  if (!authChecked) {
+    return (
+      <ThemeProvider>
+        <div className="min-h-screen w-full bg-bg text-ink flex items-center justify-center p-6">
+          <div className="text-[14px] text-ink-3 font-medium">Loading Sentinel…</div>
+        </div>
+      </ThemeProvider>
+    );
+  }
+
+  if (!user) {
+    return (
+      <ThemeProvider>
+        <Toast message={toastMessage} />
+        <AuthLandingPage
+          onSuccess={async (newUser) => {
+            setUser(newUser);
+            try {
+              const hotspotRes = await api.getRiskHotspots();
+              setHotspots(hotspotRes.hotspots || []);
+            } catch (_) {}
+            await loadUserData();
+            try {
+              const initialRisk = await api.evaluateRisk({
+                walking_speed: 1.3,
+                accel_variance: 1.5,
+                hour_of_day: new Date().getHours() + new Date().getMinutes() / 60,
+                ambient_rms_energy: 20.0,
+                crime_zone_proximity: 0.1,
+                isolation_score: 0.15,
+              });
+              setAssessment(initialRisk);
+            } catch (_) {}
+            showToast(`Welcome, ${newUser.name}!`);
+          }}
+        />
+      </ThemeProvider>
+    );
+  }
+
   return (
     <ThemeProvider>
       <Toast message={toastMessage} />
@@ -888,9 +937,9 @@ export default function App() {
           setAnalytics(null);
           setActiveSession(null);
           setSessionHistory([]);
+          setAssessment(null);
           setCurrentTab('home');
-          setLoginModalOpen(true);
-          showToast('Signed out. Sign in or create an account.');
+          showToast('Signed out.');
         }}
         onTapSos={() => {
           setSosImmediate(false);
