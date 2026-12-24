@@ -102,8 +102,6 @@ export default function App() {
   const assessmentRef = useRef<RiskAssessment | null>(assessment);
   const activeSessionRef = useRef<SafetySession | null>(activeSession);
   const voiceLangRef = useRef<string>(voiceLang);
-  const mediaRecorderRef = useRef<MediaRecorder | null>(null);
-  const voiceChunkInFlightRef = useRef<boolean>(false);
 
   const handleChangeVoiceLang = (lang: string) => {
     setVoiceLang(lang);
@@ -373,10 +371,6 @@ export default function App() {
         try { speechRecognizerRef.current.stop(); } catch (_) {}
         speechRecognizerRef.current = null;
       }
-      if (mediaRecorderRef.current && mediaRecorderRef.current.state !== 'inactive') {
-        try { mediaRecorderRef.current.stop(); } catch (_) {}
-        mediaRecorderRef.current = null;
-      }
       setSensors((prev) => ({ ...prev, micActive: false, currentAudioLevel: 0 }));
       showToast('Microphone monitoring stopped.');
       return;
@@ -516,90 +510,6 @@ export default function App() {
         startRecognizer();
       } else {
         showToast('Speech keywords not supported in this browser; decibel guard active.');
-      }
-
-      // Gemini Multimodal Audio Analyzer (self-contained 2.5s clips so every clip has a valid WebM header)
-      if (backendHealth?.geminiConfigured && typeof MediaRecorder !== 'undefined') {
-        const recordNextClip = () => {
-          if (!micDesiredActiveRef.current || !audioStreamRef.current?.active) return;
-          try {
-            const recorder = new MediaRecorder(stream);
-            mediaRecorderRef.current = recorder;
-            const chunks: BlobPart[] = [];
-            let peakRms = 0;
-
-            const peakMonitor = setInterval(() => {
-              if (sensorsRef.current.currentAudioLevel > peakRms) {
-                peakRms = sensorsRef.current.currentAudioLevel;
-              }
-            }, 150);
-
-            recorder.ondataavailable = (ev) => {
-              if (ev.data.size > 0) chunks.push(ev.data);
-            };
-
-            recorder.onstop = async () => {
-              clearInterval(peakMonitor);
-              const blob = new Blob(chunks, { type: recorder.mimeType || 'audio/webm' });
-
-              // Start next clip immediately so there are no gaps
-              if (micDesiredActiveRef.current && audioStreamRef.current?.active) {
-                recordNextClip();
-              }
-
-              if (
-                blob.size < 1000 ||
-                peakRms < 8 ||
-                voiceChunkInFlightRef.current ||
-                Date.now() - lastVoiceTriggerRef.current < 5000
-              ) {
-                return;
-              }
-
-              voiceChunkInFlightRef.current = true;
-              try {
-                const buf = await blob.arrayBuffer();
-                const bytes = new Uint8Array(buf);
-                let binary = '';
-                for (let i = 0; i < bytes.length; i++) binary += String.fromCharCode(bytes[i]);
-                const base64 = btoa(binary);
-                const res = await api.analyzeVoiceAudio(base64, blob.type || 'audio/webm');
-                if (res.transcript) {
-                  setSensors((prev) => ({ ...prev, lastDistressPhrase: res.transcript }));
-                  const scored = scoreDistressContext({
-                    transcript: res.transcript,
-                    asrConfidence: res.confidence ?? 0.85,
-                    isFinal: true,
-                    audioRms: peakRms,
-                    motionJerk: sensorsRef.current.currentMotionMagnitude,
-                    currentRiskLevel: assessmentRef.current?.riskLevel || 'LOW',
-                    hourOfDay: new Date().getHours(),
-                    inActiveSession: Boolean(activeSessionRef.current),
-                  });
-                  if (scored.shouldTriggerSos || (res.isDistress && (res.confidence ?? 0) >= 0.7)) {
-                    lastVoiceTriggerRef.current = Date.now();
-                    showToast(
-                      `AI Voice SOS (${res.language || scored.languageName}): "${res.transcript}"`
-                    );
-                    setSosModalOpen(true);
-                  }
-                }
-              } catch (_) {
-              } finally {
-                voiceChunkInFlightRef.current = false;
-              }
-            };
-
-            recorder.start();
-            setTimeout(() => {
-              if (recorder.state === 'recording') {
-                try { recorder.stop(); } catch (_) {}
-              }
-            }, 2500);
-          } catch (_) {}
-        };
-
-        recordNextClip();
       }
 
       setSensors((prev) => ({ ...prev, micActive: true, micPermission: 'granted' }));

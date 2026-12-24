@@ -176,34 +176,25 @@ export const RiskExplainerSheet: React.FC<RiskExplainerSheetProps> = ({
               </button>
             </div>
 
-            {geminiConfigured ? (
+            {onChangeVoiceLang && (
               <div className="px-4 py-3 flex items-center justify-between gap-3">
                 <span className="text-[13px] text-ink-2">Voice language</span>
-                <span className="text-[13px] font-semibold text-risk-low">
-                  Automatic (AI · All languages)
-                </span>
+                <select
+                  value={voiceLang}
+                  onChange={(e) => onChangeVoiceLang(e.target.value)}
+                  aria-label="Voice recognition language"
+                  className="min-h-[36px] px-2.5 bg-bg border border-border rounded-[10px] text-[13px] font-medium text-ink focus:outline-none focus:border-accent"
+                >
+                  <option value="en-IN">English (India)</option>
+                  <option value="hi-IN">Hindi (हिन्दी)</option>
+                  <option value="kn-IN">Kannada (ಕನ್ನಡ)</option>
+                  <option value="ta-IN">Tamil (தமிழ்)</option>
+                  <option value="te-IN">Telugu (తెలుగు)</option>
+                  <option value="ml-IN">Malayalam (മലയാളം)</option>
+                  <option value="mr-IN">Marathi (मराठी)</option>
+                  <option value="bn-IN">Bengali (বাংলা)</option>
+                </select>
               </div>
-            ) : (
-              onChangeVoiceLang && (
-                <div className="px-4 py-3 flex items-center justify-between gap-3">
-                  <span className="text-[13px] text-ink-2">Voice language</span>
-                  <select
-                    value={voiceLang}
-                    onChange={(e) => onChangeVoiceLang(e.target.value)}
-                    aria-label="Voice recognition language"
-                    className="min-h-[36px] px-2.5 bg-bg border border-border rounded-[10px] text-[13px] font-medium text-ink focus:outline-none focus:border-accent"
-                  >
-                    <option value="en-IN">English (India)</option>
-                    <option value="hi-IN">Hindi (हिन्दी)</option>
-                    <option value="kn-IN">Kannada (ಕನ್ನಡ)</option>
-                    <option value="ta-IN">Tamil (தமிழ்)</option>
-                    <option value="te-IN">Telugu (తెలుగు)</option>
-                    <option value="ml-IN">Malayalam (മലയാളം)</option>
-                    <option value="mr-IN">Marathi (मराठी)</option>
-                    <option value="bn-IN">Bengali (বাংলা)</option>
-                  </select>
-                </div>
-              )
             )}
           </div>
           <p className="text-[12px] text-ink-3">
