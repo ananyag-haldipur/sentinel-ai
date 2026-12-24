@@ -22,6 +22,7 @@ import sys
 import json
 import sqlite3
 import hashlib
+import hmac
 import binascii
 import uuid
 from datetime import datetime, timezone
@@ -176,7 +177,7 @@ def verify_password(stored: str, provided: str) -> bool:
         salt_hex, hash_hex = stored.split(":")
         salt = binascii.unhexlify(salt_hex)
         kdf = hashlib.pbkdf2_hmac('sha256', provided.encode('utf-8'), salt, 100000)
-        return binascii.hexlify(kdf).decode() == hash_hex
+        return hmac.compare_digest(binascii.hexlify(kdf).decode(), hash_hex)
     except Exception:
         return False
 
@@ -760,7 +761,12 @@ if __name__ == "__main__":
         def _set_cors(self, code=200):
             self.send_response(code)
             self.send_header("Content-Type", "application/json")
-            self.send_header("Access-Control-Allow-Origin", "*")
+            allowed_origins = os.environ.get(
+                "ALLOWED_ORIGINS", "http://localhost:3000,http://127.0.0.1:3000"
+            ).split(",")
+            origin = self.headers.get("Origin", "")
+            if origin in [o.strip() for o in allowed_origins]:
+                self.send_header("Access-Control-Allow-Origin", origin)
             self.send_header("Access-Control-Allow-Methods", "GET, POST, PUT, DELETE, OPTIONS")
             self.send_header("Access-Control-Allow-Headers", "Content-Type, Authorization")
             self.end_headers()

@@ -1,30 +1,118 @@
 @import "tailwindcss";
 
+@theme inline {
+  --color-bg: var(--bg);
+  --color-surface: var(--surface);
+  --color-raised: var(--raised);
+  --color-border: var(--border);
+  --color-ink: var(--ink);
+  --color-ink-2: var(--ink-2);
+  --color-ink-3: var(--ink-3);
+  --color-accent: var(--accent);
+  --color-risk-low: var(--risk-low);
+  --color-risk-mod: var(--risk-mod);
+  --color-risk-high: var(--risk-high);
+  --color-sos: var(--sos);
+}
+
+:root {
+  --bg: #F6F7FB;
+  --surface: #FFFFFF;
+  --raised: #FFFFFF;
+  --border: #D9DEEA;
+  --ink: #141A2E;
+  --ink-2: #47506B;
+  --ink-3: #646C88;
+  --accent: #3447C4;
+  --risk-low: #0B7A5B;
+  --risk-mod: #8F5B00;
+  --risk-high: #B23C00;
+  --sos: #D70F3C;
+}
+
+:root[data-theme="dark"] {
+  --bg: #0E1222;
+  --surface: #171C30;
+  --raised: #20263F;
+  --border: #2E3654;
+  --ink: #F2F4FC;
+  --ink-2: #B9C0D8;
+  --ink-3: #8C94B3;
+  --accent: #93A4FF;
+  --risk-low: #4FD1A5;
+  --risk-mod: #FFC255;
+  --risk-high: #FF8A4C;
+  --sos: #E5173F;
+}
+
 @layer base {
-  body {
-    font-family: 'Plus Jakarta Sans', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  html,
+  body,
+  #root {
+    max-width: 100%;
+    overflow-x: hidden;
+    background-color: var(--bg);
+    color: var(--ink);
+    -webkit-tap-highlight-color: transparent;
   }
-  
-  code, pre, kbd, samp {
-    font-family: 'JetBrains Mono', monospace;
+
+  body {
+    font-family: 'Atkinson Hyperlegible Next', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+    font-variant-numeric: tabular-nums;
+  }
+
+  code,
+  pre,
+  kbd,
+  samp,
+  .font-mono {
+    font-family: 'Atkinson Hyperlegible Next', ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-variant-numeric: tabular-nums;
   }
 }
 
-/* Custom scrollbar for sleek dark panels */
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+.min-w-0-children > * {
+  min-width: 0;
+}
+
+/* Custom sleek scrollbar */
 ::-webkit-scrollbar {
-  width: 6px;
-  height: 6px;
+  width: 5px;
+  height: 5px;
 }
 
 ::-webkit-scrollbar-track {
-  background: rgba(15, 23, 42, 0.6);
+  background: var(--bg);
 }
 
 ::-webkit-scrollbar-thumb {
-  background: rgba(51, 65, 85, 0.8);
+  background: var(--border);
   border-radius: 9999px;
 }
 
-::-webkit-scrollbar-thumb:hover {
-  background: rgba(6, 182, 212, 0.6);
+.scrollbar-none::-webkit-scrollbar {
+  display: none;
+}
+.scrollbar-none {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+@keyframes slowPulse {
+  0%, 100% { opacity: 1; transform: scale(1); }
+  50% { opacity: 0.45; transform: scale(0.88); }
+}
+
+.animate-slow-pulse {
+  animation: slowPulse 2s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-slow-pulse {
+    animation: none;
+  }
 }

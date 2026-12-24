@@ -142,6 +142,12 @@ class MainActivity : AppCompatActivity() {
         settings.mediaPlaybackRequiresUserGesture = false
         settings.setGeolocationEnabled(true)
         settings.cacheMode = WebSettings.LOAD_DEFAULT
+        settings.useWideViewPort = true
+        settings.loadWithOverviewMode = true
+        settings.setSupportZoom(false)
+        settings.builtInZoomControls = false
+        settings.displayZoomControls = false
+        webView.isHorizontalScrollBarEnabled = false
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
             settings.mixedContentMode = WebSettings.MIXED_CONTENT_ALWAYS_ALLOW
@@ -311,6 +317,15 @@ override fun onPageFinished(view: WebView?, url: String?) {
             webAppInterface.dispatchAudioTelemetry(rmsEnergy, isKeywordDistress)
         }
         audioDetector.startListening()
+    }
+
+    fun setAudioMonitoringEnabled(enabled: Boolean) {
+        if (!::audioDetector.isInitialized) return
+        if (enabled) {
+            audioDetector.startListening()
+        } else {
+            audioDetector.stopListening()
+        }
     }
 
     override fun onDestroy() {

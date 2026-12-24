@@ -78,7 +78,7 @@ export const SosModal: React.FC<SosModalProps> = ({
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-red-950/85 backdrop-blur-md animate-in fade-in duration-200">
-      <div className="relative w-full max-w-lg bg-slate-900 border-2 border-red-500 rounded-3xl shadow-2xl p-6 sm:p-8 overflow-hidden text-center">
+      <div className="relative w-full max-w-lg bg-[#111114] border-2 border-red-500 rounded-3xl shadow-2xl p-6 sm:p-8 overflow-hidden text-center">
         {/* Ambient Glow */}
         <div className="absolute top-0 left-1/2 -translate-x-1/2 w-64 h-64 bg-red-500/15 rounded-full blur-3xl pointer-events-none" />
 
@@ -94,7 +94,7 @@ export const SosModal: React.FC<SosModalProps> = ({
                 Accidental Activation Guard
               </span>
               <h2 className="text-2xl font-black text-white mt-1">EMERGENCY SOS INITIATED</h2>
-              <p className="text-xs text-slate-400 mt-1">
+              <p className="text-xs text-zinc-400 mt-1">
                 Dispatches alert notification and live GPS coordinates in:
               </p>
             </div>
@@ -107,19 +107,19 @@ export const SosModal: React.FC<SosModalProps> = ({
             </div>
 
             {/* Location snapshot */}
-            <div className="p-3 rounded-xl bg-slate-950/80 border border-slate-800 text-xs font-mono text-slate-300 flex items-center justify-center space-x-2">
-              <MapPin className="w-4 h-4 text-cyan-400 shrink-0" />
+            <div className="p-3 rounded-xl bg-[#09090b]/80 border border-zinc-800 text-xs font-mono text-zinc-300 flex items-center justify-center space-x-2">
+              <MapPin className="w-4 h-4 text-blue-400 shrink-0" />
               <span>
                 {lat && lng ? `${lat.toFixed(4)}, ${lng.toFixed(4)} (±${Math.round(accuracy || 15)}m)` : 'Acquiring GPS fix...'}
               </span>
             </div>
 
             {/* Selected Contacts Preview */}
-            <div className="p-3 bg-slate-950/60 border border-slate-850 rounded-xl text-left text-xs space-y-1">
-              <span className="text-[10px] font-mono text-slate-500 uppercase tracking-wider block">
+            <div className="p-3 bg-[#09090b]/60 border border-zinc-800 rounded-xl text-left text-xs space-y-1">
+              <span className="text-[10px] font-mono text-zinc-500 uppercase tracking-wider block">
                 Target Responders ({contacts.length}):
               </span>
-              <div className="text-slate-300 text-[11px] truncate">
+              <div className="text-zinc-300 text-[11px] truncate">
                 {contacts.length > 0
                   ? contacts.map((c) => `${c.name} (${c.relationship})`).join(', ')
                   : 'No contacts configured yet.'}
@@ -129,7 +129,7 @@ export const SosModal: React.FC<SosModalProps> = ({
             <div className="flex items-center space-x-3 pt-2">
               <button
                 onClick={onClose}
-                className="flex-1 py-3 px-4 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 font-bold text-xs uppercase tracking-wider transition-colors cursor-pointer"
+                className="flex-1 py-3 px-4 rounded-xl bg-zinc-800/90 hover:bg-zinc-700 text-zinc-300 font-bold text-xs uppercase tracking-wider transition-colors cursor-pointer"
               >
                 Cancel / Abort SOS
               </button>
@@ -145,14 +145,14 @@ export const SosModal: React.FC<SosModalProps> = ({
         ) : (
           /* Dispatched Confirmation & Sharing Hub */
           <div className="space-y-5 text-left">
-            <div className="flex items-center justify-between pb-3 border-b border-slate-800">
+            <div className="flex items-center justify-between pb-3 border-b border-zinc-800">
               <div className="flex items-center space-x-2">
                 <CheckCircle2 className="w-5 h-5 text-emerald-400" />
                 <h3 className="text-base font-bold text-white">SOS Alert Dispatched</h3>
               </div>
               <button
                 onClick={onClose}
-                className="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800"
+                className="p-1.5 rounded-lg text-zinc-400 hover:text-white hover:bg-zinc-800/90"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -164,24 +164,24 @@ export const SosModal: React.FC<SosModalProps> = ({
 
             {/* Generated SOS message box */}
             <div>
-              <span className="text-[11px] font-mono uppercase tracking-wider text-slate-400 block mb-1">
+              <span className="text-[11px] font-mono uppercase tracking-wider text-zinc-400 block mb-1">
                 Prepared Emergency Dispatch Message:
               </span>
-              <div className="p-3 bg-slate-950 rounded-xl border border-slate-800 text-xs font-mono text-slate-200 leading-relaxed whitespace-pre-wrap">
+              <div className="p-3 bg-[#09090b] rounded-xl border border-zinc-800 text-xs font-mono text-zinc-200 leading-relaxed whitespace-pre-wrap">
                 {sosResult?.sosMessage || defaultMessage}
               </div>
             </div>
 
             {/* Sharing Intent Triggers */}
             <div className="space-y-2">
-              <span className="text-[11px] font-mono uppercase tracking-wider text-slate-400 block">
+              <span className="text-[11px] font-mono uppercase tracking-wider text-zinc-400 block">
                 Instant Messaging Channels:
               </span>
               <div className="grid grid-cols-2 gap-2 text-xs">
                 <a
                   href={sosResult?.smsIntentUrl || `sms:?body=${encodeURIComponent(defaultMessage)}`}
                   onClick={() => setUserConfirmedSent(true)}
-                  className="flex items-center justify-center space-x-2 py-2.5 px-3 rounded-xl bg-cyan-600 hover:bg-cyan-500 text-white font-bold shadow-md shadow-cyan-600/20"
+                  className="flex items-center justify-center space-x-2 py-2.5 px-3 rounded-xl bg-blue-600 hover:bg-blue-500 text-white font-bold shadow-md shadow-blue-600/20"
                 >
                   <MessageSquare className="w-4 h-4" />
                   <span>Launch SMS App</span>
@@ -200,16 +200,16 @@ export const SosModal: React.FC<SosModalProps> = ({
             </div>
 
             {/* Honest Delivery Status Reporting Notice */}
-            <div className="p-3 bg-slate-950 rounded-xl border border-slate-800 text-[11px] text-slate-400 space-y-1">
-              <div className="font-semibold text-slate-300 flex items-center space-x-1.5">
-                <Clock className="w-3.5 h-3.5 text-cyan-400" />
+            <div className="p-3 bg-[#09090b] rounded-xl border border-zinc-800 text-[11px] text-zinc-400 space-y-1">
+              <div className="font-semibold text-zinc-300 flex items-center space-x-1.5">
+                <Clock className="w-3.5 h-3.5 text-blue-400" />
                 <span>Honest Delivery Verification:</span>
               </div>
               <p className="leading-relaxed">
                 In web browser environments, emergency alerts launch your device&apos;s native messaging applications with pre-filled coordinates. Carrier transmission occurs when you press <strong>Send</strong> in the messaging application.
               </p>
               <div className="pt-1 flex items-center justify-between">
-                <span className="text-[10px] text-slate-500">Device Carrier Transmission:</span>
+                <span className="text-[10px] text-zinc-500">Device Carrier Transmission:</span>
                 {userConfirmedSent ? (
                   <span className="text-emerald-400 font-bold flex items-center space-x-1">
                     <CheckCircle2 className="w-3.5 h-3.5" />
@@ -218,7 +218,7 @@ export const SosModal: React.FC<SosModalProps> = ({
                 ) : (
                   <button
                     onClick={() => setUserConfirmedSent(true)}
-                    className="text-[10px] text-cyan-400 hover:underline cursor-pointer"
+                    className="text-[10px] text-blue-400 hover:underline cursor-pointer"
                   >
                     Mark as Launched on Phone
                   </button>
@@ -227,8 +227,8 @@ export const SosModal: React.FC<SosModalProps> = ({
             </div>
 
             {/* Hotlines */}
-            <div className="pt-3 border-t border-slate-800 flex justify-between items-center text-xs">
-              <span className="text-slate-400">Police Emergency Hotline:</span>
+            <div className="pt-3 border-t border-zinc-800 flex justify-between items-center text-xs">
+              <span className="text-zinc-400">Police Emergency Hotline:</span>
               <a href="tel:112" className="text-red-400 font-bold hover:underline">
                 Call Karnataka 112
               </a>

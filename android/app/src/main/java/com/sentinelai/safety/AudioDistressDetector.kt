@@ -57,6 +57,7 @@ class AudioDistressDetector(
 
             workerThread = Thread {
                 val audioBuffer = ShortArray(bufferSize)
+                var consecutiveHighFrames = 0
                 while (isRecording) {
                     val readSize = audioRecord?.read(audioBuffer, 0, bufferSize) ?: 0
                     if (readSize > 0) {
@@ -67,7 +68,13 @@ class AudioDistressDetector(
                         val amplitude = sqrt(sum / readSize)
                         // Normalize RMS energy to 0 - 100 scale
                         val normalizedRms = ((amplitude / 32768.0) * 100.0).toFloat().coerceIn(0f, 100f)
-                        val isHighDistress = normalizedRms >= 75.0f
+                        if (normalizedRms >= 75.0f) {
+                            consecutiveHighFrames++
+                        } else {
+                            consecutiveHighFrames = 0
+                        }
+                        // Require sustained loudness (~360ms) to avoid false triggers on taps/coughs
+                        val isHighDistress = consecutiveHighFrames >= 3
                         onAudioAnalyzed(normalizedRms, isHighDistress)
                     }
                     try {

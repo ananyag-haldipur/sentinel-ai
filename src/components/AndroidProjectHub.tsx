@@ -852,15 +852,15 @@ dependencies {
   return (
     <div className="max-w-6xl mx-auto pb-12 space-y-6">
       {/* Header */}
-      <div className="p-5 rounded-2xl bg-slate-900 border border-slate-800 shadow-xl flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+      <div className="p-5 rounded-2xl bg-[#111114] border border-zinc-800 shadow-xl flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
           <div className="flex items-center space-x-2">
             <h1 className="text-lg font-bold text-white tracking-wide">Native Android Project Architecture</h1>
-            <span className="text-[10px] px-2 py-0.5 rounded-full bg-cyan-950 text-cyan-300 border border-cyan-800 font-mono font-bold">
+            <span className="text-[10px] px-2 py-0.5 rounded-full bg-blue-950/50 text-blue-400 border border-blue-800 font-mono font-bold">
               Kotlin · SDK 34 · Gradle 8.5
             </span>
           </div>
-          <p className="text-xs text-slate-400 mt-0.5">
+          <p className="text-xs text-zinc-400 mt-0.5">
             Production-grade native Android Studio codebase located in <code>/android</code> for College Major Project viva
           </p>
         </div>
@@ -872,7 +872,7 @@ dependencies {
               <span>Android Bridge: Active</span>
             </span>
           ) : (
-            <span className="text-xs font-mono text-cyan-300 bg-slate-800 px-2.5 py-1 rounded-lg border border-slate-700">
+            <span className="text-xs font-mono text-blue-400 bg-zinc-800/90 px-2.5 py-1 rounded-lg border border-zinc-700">
               Package: com.sentinelai.safety
             </span>
           )}
@@ -881,41 +881,41 @@ dependencies {
 
       {/* Android Architecture Highlights */}
       <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-        <div className="p-4 rounded-xl bg-slate-900 border border-slate-800 shadow-md">
-          <div className="flex items-center space-x-2 text-cyan-400 mb-2">
+        <div className="p-4 rounded-xl bg-[#111114] border border-zinc-800 shadow-md">
+          <div className="flex items-center space-x-2 text-blue-400 mb-2">
             <Cpu className="w-4 h-4" />
             <h2 className="text-xs font-bold uppercase tracking-wider text-white">Hardware Sensors</h2>
           </div>
-          <p className="text-xs text-slate-400 leading-relaxed">
+          <p className="text-xs text-zinc-400 leading-relaxed">
             Direct integration with Android <code>SensorManager</code> for net accelerometer jerk ($||a|| - 9.8$) and <code>AudioRecord</code> at 16kHz PCM for private on-device RMS decibel calculation.
           </p>
         </div>
 
-        <div className="p-4 rounded-xl bg-slate-900 border border-slate-800 shadow-md">
+        <div className="p-4 rounded-xl bg-[#111114] border border-zinc-800 shadow-md">
           <div className="flex items-center space-x-2 text-teal-400 mb-2">
             <Layers className="w-4 h-4" />
             <h2 className="text-xs font-bold uppercase tracking-wider text-white">Foreground Service</h2>
           </div>
-          <p className="text-xs text-slate-400 leading-relaxed">
+          <p className="text-xs text-zinc-400 leading-relaxed">
             <code>LocationService.kt</code> runs as a persistent Foreground Service with <code>foregroundServiceType=&quot;location&quot;</code> to prevent Android 14 battery optimization from throttling GPS fixes.
           </p>
         </div>
 
-        <div className="p-4 rounded-xl bg-slate-900 border border-slate-800 shadow-md">
+        <div className="p-4 rounded-xl bg-[#111114] border border-zinc-800 shadow-md">
           <div className="flex items-center space-x-2 text-purple-400 mb-2">
             <Wifi className="w-4 h-4" />
             <h2 className="text-xs font-bold uppercase tracking-wider text-white">Networking &amp; Failover</h2>
           </div>
-          <p className="text-xs text-slate-400 leading-relaxed">
+          <p className="text-xs text-zinc-400 leading-relaxed">
             Automatic failover dialog on connection drops. Easily switch between Android Emulator (<code>10.0.2.2:3000</code>), physical phone Wi-Fi IP, and the Cloud Run production URL.
           </p>
         </div>
       </div>
 
       {/* Source Code Viewer */}
-      <div className="rounded-2xl bg-slate-900 border border-slate-800 shadow-2xl overflow-hidden">
+      <div className="rounded-2xl bg-[#111114] border border-zinc-800 shadow-2xl overflow-hidden">
         {/* File Tabs */}
-        <div className="p-2 bg-slate-950 border-b border-slate-800 flex items-center justify-between overflow-x-auto">
+        <div className="p-2 bg-[#09090b] border-b border-zinc-800 flex items-center justify-between overflow-x-auto">
           <div className="flex space-x-1 scrollbar-none">
             {Object.keys(filesMap).map((fileName) => (
               <button
@@ -923,8 +923,8 @@ dependencies {
                 onClick={() => setSelectedFile(fileName)}
                 className={`px-3 py-1.5 rounded-lg text-xs font-mono transition-all whitespace-nowrap cursor-pointer ${
                   selectedFile === fileName
-                    ? 'bg-slate-850 text-cyan-300 font-bold border border-slate-700 shadow-sm'
-                    : 'text-slate-400 hover:text-white'
+                    ? 'bg-zinc-900 text-blue-400 font-bold border border-zinc-700 shadow-sm'
+                    : 'text-zinc-400 hover:text-white'
                 }`}
               >
                 {fileName}
@@ -934,7 +934,7 @@ dependencies {
 
           <button
             onClick={handleCopy}
-            className="flex items-center space-x-1 px-2.5 py-1 text-xs text-slate-400 hover:text-white bg-slate-800 hover:bg-slate-700 rounded-lg ml-2 shrink-0 cursor-pointer"
+            className="flex items-center space-x-1 px-2.5 py-1 text-xs text-zinc-400 hover:text-white bg-zinc-800/90 hover:bg-zinc-700 rounded-lg ml-2 shrink-0 cursor-pointer"
           >
             {copied ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5" />}
             <span>{copied ? 'Copied' : 'Copy Code'}</span>
@@ -942,32 +942,32 @@ dependencies {
         </div>
 
         {/* Code Content */}
-        <div className="p-4 bg-slate-950/90 overflow-x-auto max-h-[460px]">
-          <pre className="text-xs font-mono text-slate-300 leading-relaxed whitespace-pre">
+        <div className="p-4 bg-[#09090b]/90 overflow-x-auto max-h-[460px]">
+          <pre className="text-xs font-mono text-zinc-300 leading-relaxed whitespace-pre">
             {filesMap[selectedFile]?.content}
           </pre>
         </div>
       </div>
 
       {/* Android Build Instructions */}
-      <div className="p-5 rounded-2xl bg-slate-900 border border-slate-800 shadow-lg space-y-3">
-        <h2 className="text-xs font-bold uppercase tracking-wider text-cyan-400 flex items-center space-x-2">
+      <div className="p-5 rounded-2xl bg-[#111114] border border-zinc-800 shadow-lg space-y-3">
+        <h2 className="text-xs font-bold uppercase tracking-wider text-blue-400 flex items-center space-x-2">
           <Terminal className="w-4 h-4" />
           <span>How to Build &amp; Run in Android Studio (Windows / Mac / Linux)</span>
         </h2>
-        <div className="space-y-2 text-xs text-slate-300">
-          <div className="p-3.5 rounded-xl bg-slate-950 border border-slate-850 font-mono text-[11px] leading-relaxed">
-            <span className="text-slate-500"># 1. Open Android Studio:</span><br />
-            File &gt; Open &gt; Select folder: <span className="text-cyan-300">sentinel_work/android</span><br /><br />
-            <span className="text-slate-500"># 2. Build debug APK using included Gradle wrapper:</span><br />
+        <div className="space-y-2 text-xs text-zinc-300">
+          <div className="p-3.5 rounded-xl bg-[#09090b] border border-zinc-800 font-mono text-[11px] leading-relaxed">
+            <span className="text-zinc-500"># 1. Open Android Studio:</span><br />
+            File &gt; Open &gt; Select folder: <span className="text-blue-400">sentinel_work/android</span><br /><br />
+            <span className="text-zinc-500"># 2. Build debug APK using included Gradle wrapper:</span><br />
             <span className="text-emerald-400">On Windows:  gradlew.bat assembleDebug</span><br />
             <span className="text-emerald-400">On Linux/Mac: ./gradlew assembleDebug</span><br /><br />
-            <span className="text-slate-500"># 3. Output APK generated at:</span><br />
+            <span className="text-zinc-500"># 3. Output APK generated at:</span><br />
             android/app/build/outputs/apk/debug/app-debug.apk
           </div>
-          <div className="p-3.5 rounded-xl bg-slate-950 border border-slate-850 space-y-1">
+          <div className="p-3.5 rounded-xl bg-[#09090b] border border-zinc-800 space-y-1">
             <span className="font-bold text-white block mb-1">Testing Options for Physical Phones:</span>
-            <ul className="space-y-1 text-slate-400 list-disc list-inside">
+            <ul className="space-y-1 text-zinc-400 list-disc list-inside">
               <li><strong>Option A (Local Wi-Fi):</strong> Connect PC and Android phone to same Wi-Fi. Run <code>ipconfig</code> (Windows) to get your local IP (e.g. <code>192.168.1.104</code>). In the app, tap &ldquo;Set Local PC Wi-Fi IP&rdquo; and enter <code>http://192.168.1.104:3000</code>.</li>
               <li><strong>Option B (Cloud URL):</strong> In the app, tap &ldquo;Connect to Cloud URL&rdquo; to connect directly to the Cloud Run deployment over mobile data or any Wi-Fi.</li>
             </ul>

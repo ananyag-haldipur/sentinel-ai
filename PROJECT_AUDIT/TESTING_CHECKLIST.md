@@ -1,0 +1,14 @@
+# Testing checklist
+- [ ] Run TypeScript lint and frontend build.
+- [ ] Run backend tests in isolated database; test invalid/missing token against every private endpoint.
+- [ ] Test registration, duplicate email, login, logout, expiry, restart and cross-user isolation.
+- [ ] Verify SOS against test contacts only; record actual provider/device delivery receipts and denied permissions.
+- [ ] Test GPS denied, unavailable, inaccurate, stale and zero coordinates.
+- [ ] Test SMS permission denied/granted, no SIM, no network, airplane mode and WhatsApp not installed.
+- [ ] Test safety session with app backgrounded, process killed and phone rebooted.
+- [ ] Test sensor false positives, battery drain, microphone permission and notification permission.
+- [ ] Test Gemini unavailable, invalid key, timeout and fallback.
+- [ ] Test Android on supported API versions; verify APK signing and release configuration.
+- [ ] Evaluate model on held-out real data, report precision, recall, false-alarm rate and subgroup performance.
+- [ ] Test export, history isolation, account deletion, retention and recovery.
+- [ ] Test UI keyboard navigation, screen readers, narrow viewport and poor connectivity.

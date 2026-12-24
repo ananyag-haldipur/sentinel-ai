@@ -1,20 +1,17 @@
 import React, { useState } from 'react';
 import {
-  Users,
   UserPlus,
-  Trash2,
-  Edit2,
   Phone,
-  MessageSquare,
-  AlertCircle,
-  CheckCircle2,
-  Shield,
+  MoreVertical,
   Star,
+  Edit2,
+  Trash2,
+  MessageSquare,
   Share2,
-  Check,
-  X,
 } from 'lucide-react';
 import { EmergencyContact } from '../types/sentinel';
+import { Button } from './ui/Button';
+import { Sheet } from './ui/Sheet';
 
 interface ContactsViewProps {
   contacts: EmergencyContact[];
@@ -37,415 +34,291 @@ export const ContactsView: React.FC<ContactsViewProps> = ({
   onUpdateContact,
   onDeleteContact,
 }) => {
-  const [isAdding, setIsAdding] = useState(false);
+  const [formOpen, setFormOpen] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
+  const [menuContact, setMenuContact] = useState<EmergencyContact | null>(null);
 
-  // Form State
   const [name, setName] = useState('');
   const [phone, setPhone] = useState('');
   const [relationship, setRelationship] = useState('Family');
-  const [priority, setPriority] = useState(1);
-  const [notifySms, setNotifySms] = useState(true);
-  const [notifyWhatsapp, setNotifyWhatsapp] = useState(true);
   const [isPreferred, setIsPreferred] = useState(false);
-
-  const [error, setError] = useState<string | null>(null);
-  const [success, setSuccess] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
-  const [deleteConfirmId, setDeleteConfirmId] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
 
-  const resetForm = () => {
+  const sortedContacts = React.useMemo(() => {
+    return [...contacts].sort((a, b) => {
+      if (a.isPreferred && !b.isPreferred) return -1;
+      if (!a.isPreferred && b.isPreferred) return 1;
+      return (a.priority || 99) - (b.priority || 99);
+    });
+  }, [contacts]);
+
+  const openNew = () => {
+    setEditingId(null);
     setName('');
     setPhone('');
     setRelationship('Family');
-    setPriority(contacts.length + 1);
-    setNotifySms(true);
-    setNotifyWhatsapp(true);
     setIsPreferred(contacts.length === 0);
-    setIsAdding(false);
-    setEditingId(null);
     setError(null);
+    setFormOpen(true);
   };
 
-  const handleStartEdit = (contact: EmergencyContact) => {
-    setEditingId(contact.id);
-    setName(contact.name);
-    setPhone(contact.phone);
-    setRelationship(contact.relationship);
-    setPriority(contact.priority);
-    setNotifySms(contact.notifySms);
-    setNotifyWhatsapp(contact.notifyWhatsapp);
-    setIsPreferred(Boolean(contact.isPreferred));
-    setIsAdding(true);
+  const openEdit = (c: EmergencyContact) => {
+    setMenuContact(null);
+    setEditingId(c.id);
+    setName(c.name);
+    setPhone(c.phone);
+    setRelationship(c.relationship);
+    setIsPreferred(Boolean(c.isPreferred));
+    setError(null);
+    setFormOpen(true);
   };
 
-  const handleSubmit = async (e: React.FormEvent) => {
+  const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
-    setError(null);
-    setSuccess(null);
-
-    if (!name.trim()) {
-      setError('Contact name is required.');
+    if (!name.trim() || !phone.trim()) {
+      setError('Name and phone number are required.');
       return;
     }
-
-    const cleanPhone = phone.trim();
-    if (!cleanPhone || cleanPhone.length < 8) {
-      setError('Please provide a valid phone number (e.g. +91 98765 43210).');
-      return;
-    }
-
     setSubmitting(true);
+    setError(null);
     try {
       if (editingId) {
         await onUpdateContact(editingId, {
           name: name.trim(),
-          phone: cleanPhone,
+          phone: phone.trim(),
           relationship,
-          priority: Number(priority),
-          notifySms,
-          notifyWhatsapp,
           isPreferred,
         });
-        setSuccess('Emergency contact updated successfully in database.');
       } else {
         await onAddContact({
           name: name.trim(),
-          phone: cleanPhone,
+          phone: phone.trim(),
           relationship,
-          priority: Number(priority),
-          notifySms,
-          notifyWhatsapp,
+          priority: contacts.length + 1,
+          notifySms: true,
+          notifyWhatsapp: true,
           isPreferred,
         });
-        setSuccess('New emergency contact saved persistently to database.');
       }
-      resetForm();
-      setTimeout(() => setSuccess(null), 3000);
+      setFormOpen(false);
     } catch (err: any) {
-      setError(err.message || 'Operation failed');
+      setError(err.message || 'Could not save contact.');
     } finally {
       setSubmitting(false);
     }
   };
 
-  const confirmDelete = async (id: string) => {
-    try {
-      await onDeleteContact(id);
-      setDeleteConfirmId(null);
-      setSuccess('Contact removed from emergency circle.');
-      setTimeout(() => setSuccess(null), 3000);
-    } catch (err: any) {
-      setError(err.message || 'Failed to delete contact');
-    }
-  };
-
-  const getInitials = (contactName: string) => {
-    const parts = contactName.trim().split(' ');
-    if (parts.length >= 2) {
-      return (parts[0][0] + parts[1][0]).toUpperCase();
-    }
-    return contactName.slice(0, 2).toUpperCase();
-  };
-
   return (
-    <div className="space-y-6 max-w-5xl mx-auto pb-12">
-      {/* Header */}
-      <div className="p-5 rounded-2xl bg-slate-900 border border-slate-800 shadow-xl flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+    <div className="space-y-5 max-w-2xl mx-auto">
+      <div className="flex items-center justify-between gap-3">
         <div>
-          <div className="flex items-center space-x-2">
-            <h1 className="text-lg font-bold text-white tracking-wide">Emergency Contacts Network</h1>
-            <span className="text-[10px] px-2 py-0.5 rounded-full bg-cyan-950 text-cyan-300 border border-cyan-800 font-mono font-bold">
-              {contacts.length} Configured
-            </span>
-          </div>
-          <p className="text-xs text-slate-400 mt-0.5">
-            Designated responders who receive automated SOS dispatch payloads and live GPS coordinates
+          <h1 className="text-[22px] leading-[28px] font-bold text-ink tracking-tight">
+            Emergency Contacts
+          </h1>
+          <p className="text-[14px] text-ink-2 mt-0.5">
+            Primary contact is pinned first for quick calling.
           </p>
         </div>
-
-        {!isAdding && (
-          <button
-            onClick={() => {
-              resetForm();
-              setIsAdding(true);
-            }}
-            className="flex items-center space-x-1.5 px-4 py-2.5 rounded-xl bg-gradient-to-r from-cyan-500 to-teal-500 hover:from-cyan-400 hover:to-teal-400 text-slate-950 font-bold text-xs shadow-md shadow-cyan-500/20 transition-all cursor-pointer self-start sm:self-auto"
-          >
-            <UserPlus className="w-4 h-4" />
-            <span>Add Emergency Contact</span>
-          </button>
-        )}
+        <Button variant="primary" onClick={openNew}>
+          <UserPlus className="w-4 h-4" />
+          <span>Add</span>
+        </Button>
       </div>
 
-      {/* Notifications */}
-      {error && (
-        <div className="p-3.5 rounded-xl bg-red-950/60 border border-red-500/40 text-red-300 text-xs flex items-center space-x-2">
-          <AlertCircle className="w-4 h-4 shrink-0 text-red-400" />
-          <span>{error}</span>
+      {sortedContacts.length === 0 ? (
+        <div className="bg-surface border border-border rounded-[16px] p-6 text-center space-y-3">
+          <p className="text-[15px] text-ink-2">
+            No emergency contacts saved yet. Add someone you trust so SOS alerts can reach them.
+          </p>
+          <Button variant="primary" onClick={openNew}>
+            Add first contact
+          </Button>
         </div>
-      )}
-      {success && (
-        <div className="p-3.5 rounded-xl bg-emerald-950/60 border border-emerald-500/40 text-emerald-300 text-xs flex items-center space-x-2">
-          <CheckCircle2 className="w-4 h-4 shrink-0 text-emerald-400" />
-          <span>{success}</span>
-        </div>
-      )}
-
-      {/* Add / Edit Form Modal / Card */}
-      {isAdding && (
-        <div className="p-6 rounded-2xl bg-slate-900 border border-cyan-500/40 shadow-2xl space-y-4 animate-in fade-in">
-          <div className="flex items-center justify-between pb-3 border-b border-slate-800">
-            <h2 className="text-sm font-bold text-white flex items-center space-x-2">
-              <Shield className="w-4 h-4 text-cyan-400" />
-              <span>{editingId ? 'Edit Emergency Contact' : 'Register New Emergency Contact'}</span>
-            </h2>
-            <button
-              onClick={resetForm}
-              className="text-xs text-slate-400 hover:text-white"
+      ) : (
+        <div className="bg-surface border border-border rounded-[16px] divide-y divide-border overflow-hidden">
+          {sortedContacts.map((contact) => (
+            <div
+              key={contact.id}
+              className="px-4 py-3.5 flex items-center justify-between gap-3"
             >
-              Cancel
-            </button>
-          </div>
-
-          <form onSubmit={handleSubmit} className="space-y-4">
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <div>
-                <label className="block text-xs font-semibold text-slate-300 mb-1">Contact Name *</label>
-                <input
-                  type="text"
-                  required
-                  value={name}
-                  onChange={(e) => setName(e.target.value)}
-                  placeholder="e.g. Priya Sharma"
-                  className="w-full px-3.5 py-2 bg-slate-950 border border-slate-800 rounded-xl text-sm text-white focus:outline-none focus:border-cyan-500"
-                />
-              </div>
-
-              <div>
-                <label className="block text-xs font-semibold text-slate-300 mb-1">Phone Number (Mobile) *</label>
-                <input
-                  type="tel"
-                  required
-                  value={phone}
-                  onChange={(e) => setPhone(e.target.value)}
-                  placeholder="+91 98765 43210"
-                  className="w-full px-3.5 py-2 bg-slate-950 border border-slate-800 rounded-xl text-sm text-white focus:outline-none focus:border-cyan-500"
-                />
-              </div>
-
-              <div>
-                <label className="block text-xs font-semibold text-slate-300 mb-1">Relationship</label>
-                <select
-                  value={relationship}
-                  onChange={(e) => setRelationship(e.target.value)}
-                  className="w-full px-3.5 py-2 bg-slate-950 border border-slate-800 rounded-xl text-sm text-white focus:outline-none focus:border-cyan-500"
-                >
-                  <option value="Sister">Sister</option>
-                  <option value="Mother">Mother</option>
-                  <option value="Father">Father</option>
-                  <option value="Brother">Brother</option>
-                  <option value="Friend">Friend / Colleague</option>
-                  <option value="Spouse">Spouse / Partner</option>
-                  <option value="Roommate">Roommate</option>
-                  <option value="Other">Other Trusted Contact</option>
-                </select>
-              </div>
-
-              <div>
-                <label className="block text-xs font-semibold text-slate-300 mb-1">Notification Priority</label>
-                <select
-                  value={priority}
-                  onChange={(e) => setPriority(Number(e.target.value))}
-                  className="w-full px-3.5 py-2 bg-slate-950 border border-slate-800 rounded-xl text-sm text-white focus:outline-none focus:border-cyan-500"
-                >
-                  <option value={1}>Priority 1 (Primary Immediate Dispatch)</option>
-                  <option value={2}>Priority 2 (Secondary Backup)</option>
-                  <option value={3}>Priority 3 (Tertiary)</option>
-                </select>
-              </div>
-            </div>
-
-            {/* Notification Checkboxes & Preferred */}
-            <div className="flex flex-wrap items-center gap-6 pt-2">
-              <label className="flex items-center space-x-2 text-xs text-slate-300 cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={isPreferred}
-                  onChange={(e) => setIsPreferred(e.target.checked)}
-                  className="w-4 h-4 rounded text-amber-500 bg-slate-950 border-slate-800 focus:ring-amber-500"
-                />
-                <span>Set as Preferred Primary Responder</span>
-              </label>
-
-              <label className="flex items-center space-x-2 text-xs text-slate-300 cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={notifySms}
-                  onChange={(e) => setNotifySms(e.target.checked)}
-                  className="w-4 h-4 rounded text-cyan-500 bg-slate-950 border-slate-800 focus:ring-cyan-500"
-                />
-                <span>Enable Automated SMS Intent</span>
-              </label>
-
-              <label className="flex items-center space-x-2 text-xs text-slate-300 cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={notifyWhatsapp}
-                  onChange={(e) => setNotifyWhatsapp(e.target.checked)}
-                  className="w-4 h-4 rounded text-teal-500 bg-slate-950 border-slate-800 focus:ring-teal-500"
-                />
-                <span>Enable WhatsApp Sharing Intent</span>
-              </label>
-            </div>
-
-            <div className="flex items-center justify-end space-x-3 pt-3 border-t border-slate-800">
-              <button
-                type="button"
-                onClick={resetForm}
-                className="px-4 py-2 rounded-xl bg-slate-800 text-slate-300 text-xs font-semibold hover:bg-slate-700 cursor-pointer"
-              >
-                Cancel
-              </button>
-              <button
-                type="submit"
-                disabled={submitting}
-                className="px-5 py-2 rounded-xl bg-cyan-500 hover:bg-cyan-400 text-slate-950 text-xs font-bold shadow-md shadow-cyan-500/20 disabled:opacity-50 cursor-pointer"
-              >
-                {submitting ? 'Saving...' : editingId ? 'Update Contact' : 'Save Contact'}
-              </button>
-            </div>
-          </form>
-        </div>
-      )}
-
-      {/* Contacts List Grid */}
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-        {contacts.map((contact) => (
-          <div
-            key={contact.id}
-            className={`p-5 rounded-2xl bg-slate-900 border shadow-lg flex flex-col justify-between transition-colors ${
-              contact.isPreferred ? 'border-cyan-500/50 bg-gradient-to-b from-cyan-950/20 to-slate-900' : 'border-slate-800 hover:border-slate-700'
-            }`}
-          >
-            <div>
-              <div className="flex items-start justify-between">
-                <div className="flex items-center space-x-3">
-                  {/* Initials Avatar */}
-                  <div className="w-10 h-10 rounded-xl bg-gradient-to-tr from-cyan-900 to-slate-800 border border-cyan-500/40 text-cyan-300 flex items-center justify-center font-bold text-xs tracking-wider shrink-0">
-                    {getInitials(contact.name)}
+              <div className="flex items-center gap-3 min-w-0">
+                <div className="w-10 h-10 rounded-full bg-accent/15 text-accent font-bold text-[14px] flex items-center justify-center shrink-0">
+                  {contact.name.slice(0, 2).toUpperCase()}
+                </div>
+                <div className="min-w-0">
+                  <div className="flex items-center gap-2">
+                    <span className="text-[15px] font-semibold text-ink truncate">
+                      {contact.name}
+                    </span>
+                    {contact.isPreferred && (
+                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-[8px] bg-accent/15 text-accent text-[11px] font-semibold shrink-0">
+                        <Star className="w-3 h-3 fill-current" />
+                        Primary
+                      </span>
+                    )}
                   </div>
-                  <div>
-                    <div className="flex items-center space-x-1.5">
-                      <h3 className="text-sm font-bold text-white">{contact.name}</h3>
-                      {contact.isPreferred && (
-                        <span className="p-0.5 rounded text-amber-400" title="Preferred Primary Contact">
-                          <Star className="w-3.5 h-3.5 fill-amber-400" />
-                        </span>
-                      )}
-                    </div>
-                    <div className="text-xs text-slate-400">
-                      <span>{contact.relationship}</span>
-                      <span className="mx-1.5 text-slate-600">·</span>
-                      <span className="font-mono text-[11px] text-slate-500">Priority #{contact.priority}</span>
-                    </div>
+                  <div className="text-[13px] text-ink-3 truncate">
+                    {contact.relationship} · {contact.phone}
                   </div>
                 </div>
-
-                <div className="flex items-center space-x-1">
-                  <button
-                    onClick={() => handleStartEdit(contact)}
-                    className="p-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white cursor-pointer"
-                    title="Edit contact"
-                  >
-                    <Edit2 className="w-3.5 h-3.5" />
-                  </button>
-                  <button
-                    onClick={() => setDeleteConfirmId(contact.id)}
-                    className="p-2 rounded-lg bg-slate-800 hover:bg-red-950 text-slate-400 hover:text-red-300 cursor-pointer"
-                    title="Delete contact"
-                  >
-                    <Trash2 className="w-3.5 h-3.5" />
-                  </button>
-                </div>
               </div>
 
-              <div className="mt-3.5 p-3 rounded-xl bg-slate-950 border border-slate-850 font-mono text-xs text-slate-200">
-                {contact.phone}
-              </div>
-            </div>
-
-            {/* Direct Action Dial Bar */}
-            <div className="mt-4 pt-3 border-t border-slate-800 flex items-center justify-between text-xs">
-              <span className="text-[11px] text-slate-500">Instant Alert Test:</span>
-              <div className="flex items-center space-x-2">
+              <div className="flex items-center gap-1.5 shrink-0">
                 <a
                   href={`tel:${contact.phone}`}
-                  className="flex items-center space-x-1 px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-cyan-300 font-semibold"
+                  aria-label={`Call ${contact.name}`}
+                  className="min-w-[44px] min-h-[44px] rounded-[12px] bg-raised border border-border text-accent flex items-center justify-center"
                 >
-                  <Phone className="w-3 h-3" />
-                  <span>Call</span>
+                  <Phone className="w-4 h-4" />
                 </a>
-                <a
-                  href={`sms:${contact.phone}?body=Sentinel%20AI%20Alert%20Test`}
-                  className="flex items-center space-x-1 px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-teal-300 font-semibold"
+                <button
+                  type="button"
+                  aria-label={`More actions for ${contact.name}`}
+                  onClick={() => setMenuContact(contact)}
+                  className="min-w-[44px] min-h-[44px] rounded-[12px] text-ink-3 hover:text-ink hover:bg-raised flex items-center justify-center cursor-pointer"
                 >
-                  <MessageSquare className="w-3 h-3" />
-                  <span>SMS</span>
-                </a>
-                <a
-                  href={`https://api.whatsapp.com/send?phone=${contact.phone.replace(/[^0-9]/g, '')}&text=Sentinel%20AI%20Alert%20Test`}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="flex items-center space-x-1 px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-emerald-300 font-semibold"
-                >
-                  <Share2 className="w-3 h-3" />
-                  <span>WA</span>
-                </a>
+                  <MoreVertical className="w-4 h-4" />
+                </button>
               </div>
             </div>
-
-            {/* Inline Delete Confirmation Dialog */}
-            {deleteConfirmId === contact.id && (
-              <div className="mt-3 p-3 rounded-xl bg-red-950/80 border border-red-500/50 text-xs text-red-200 space-y-2">
-                <div>Remove <strong>{contact.name}</strong> from emergency responders?</div>
-                <div className="flex items-center space-x-2">
-                  <button
-                    onClick={() => confirmDelete(contact.id)}
-                    className="px-3 py-1 rounded-lg bg-red-600 hover:bg-red-500 text-white font-bold cursor-pointer"
-                  >
-                    Confirm Delete
-                  </button>
-                  <button
-                    onClick={() => setDeleteConfirmId(null)}
-                    className="px-3 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 cursor-pointer"
-                  >
-                    Cancel
-                  </button>
-                </div>
-              </div>
-            )}
-          </div>
-        ))}
-      </div>
-
-      {contacts.length === 0 && !isAdding && (
-        <div className="p-12 rounded-2xl bg-slate-900 border border-slate-800 text-center text-slate-500 text-xs space-y-3">
-          <Users className="w-10 h-10 mx-auto text-slate-600 stroke-[1.5]" />
-          <div>
-            <h3 className="text-sm font-bold text-slate-200">No Emergency Contacts Registered</h3>
-            <p className="text-xs text-slate-400 mt-1 max-w-md mx-auto">
-              Configure your primary responders (family, friends, or roommates) who receive instant GPS alerts when SOS triggers.
-            </p>
-          </div>
-          <button
-            onClick={() => setIsAdding(true)}
-            className="px-4 py-2 rounded-xl bg-cyan-500 hover:bg-cyan-400 text-slate-950 font-bold text-xs cursor-pointer shadow-md shadow-cyan-500/20"
-          >
-            Add First Contact
-          </button>
+          ))}
         </div>
       )}
+
+      {/* Row Action Menu Sheet */}
+      <Sheet
+        isOpen={Boolean(menuContact)}
+        onClose={() => setMenuContact(null)}
+        title={menuContact?.name}
+        subtitle={menuContact?.phone}
+      >
+        {menuContact && (
+          <div className="space-y-2">
+            {!menuContact.isPreferred && (
+              <Button
+                variant="secondary"
+                fullWidth
+                onClick={async () => {
+                  await onUpdateContact(menuContact.id, { isPreferred: true });
+                  setMenuContact(null);
+                }}
+              >
+                <Star className="w-4 h-4 text-accent" />
+                <span>Set as primary contact</span>
+              </Button>
+            )}
+            <a
+              href={`sms:${menuContact.phone}`}
+              className="w-full min-h-[48px] px-4 rounded-[12px] bg-raised border border-border text-ink font-semibold text-[15px] flex items-center justify-center gap-2"
+            >
+              <MessageSquare className="w-4 h-4 text-accent" />
+              <span>Send SMS</span>
+            </a>
+            <a
+              href={`https://wa.me/${menuContact.phone.replace(/[^0-9]/g, '')}`}
+              target="_blank"
+              rel="noreferrer"
+              className="w-full min-h-[48px] px-4 rounded-[12px] bg-raised border border-border text-ink font-semibold text-[15px] flex items-center justify-center gap-2"
+            >
+              <Share2 className="w-4 h-4 text-risk-low" />
+              <span>Message on WhatsApp</span>
+            </a>
+            <Button variant="secondary" fullWidth onClick={() => openEdit(menuContact)}>
+              <Edit2 className="w-4 h-4" />
+              <span>Edit contact</span>
+            </Button>
+            <Button
+              variant="outline"
+              fullWidth
+              className="text-risk-high border-risk-high/40"
+              onClick={async () => {
+                await onDeleteContact(menuContact.id);
+                setMenuContact(null);
+              }}
+            >
+              <Trash2 className="w-4 h-4" />
+              <span>Delete contact</span>
+            </Button>
+          </div>
+        )}
+      </Sheet>
+
+      {/* Add / Edit Contact Sheet */}
+      <Sheet
+        isOpen={formOpen}
+        onClose={() => setFormOpen(false)}
+        title={editingId ? 'Edit contact' : 'Add emergency contact'}
+      >
+        <form onSubmit={handleSave} className="space-y-4">
+          {error && (
+            <div className="p-3 rounded-[12px] bg-risk-high/15 text-risk-high text-[13px] font-medium">
+              {error}
+            </div>
+          )}
+
+          <div className="space-y-1.5">
+            <label className="text-[13px] font-semibold text-ink-2 block">Name</label>
+            <input
+              type="text"
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+              placeholder="e.g. Priya Sharma"
+              required
+              className="w-full min-h-[48px] px-3.5 bg-bg border border-border rounded-[12px] text-[15px] text-ink focus:outline-none focus:border-accent"
+            />
+          </div>
+
+          <div className="space-y-1.5">
+            <label className="text-[13px] font-semibold text-ink-2 block">
+              Phone number
+            </label>
+            <input
+              type="tel"
+              value={phone}
+              onChange={(e) => setPhone(e.target.value)}
+              placeholder="+91 98765 43210"
+              required
+              className="w-full min-h-[48px] px-3.5 bg-bg border border-border rounded-[12px] text-[15px] text-ink focus:outline-none focus:border-accent"
+            />
+          </div>
+
+          <div className="space-y-1.5">
+            <label className="text-[13px] font-semibold text-ink-2 block">
+              Relationship
+            </label>
+            <select
+              value={relationship}
+              onChange={(e) => setRelationship(e.target.value)}
+              className="w-full min-h-[48px] px-3.5 bg-bg border border-border rounded-[12px] text-[15px] text-ink focus:outline-none focus:border-accent"
+            >
+              <option value="Family">Family</option>
+              <option value="Sister">Sister</option>
+              <option value="Mother">Mother</option>
+              <option value="Father">Father</option>
+              <option value="Friend">Friend</option>
+              <option value="Partner">Partner</option>
+              <option value="Colleague">Colleague</option>
+            </select>
+          </div>
+
+          <label className="flex items-center gap-3 min-h-[44px] cursor-pointer">
+            <input
+              type="checkbox"
+              checked={isPreferred}
+              onChange={(e) => setIsPreferred(e.target.checked)}
+              className="w-5 h-5 rounded accent-accent"
+            />
+            <span className="text-[14px] text-ink">
+              Make primary contact (pinned first)
+            </span>
+          </label>
+
+          <Button type="submit" variant="primary" size="lg" fullWidth disabled={submitting}>
+            {submitting ? 'Saving…' : 'Save contact'}
+          </Button>
+        </form>
+      </Sheet>
     </div>
   );
 };

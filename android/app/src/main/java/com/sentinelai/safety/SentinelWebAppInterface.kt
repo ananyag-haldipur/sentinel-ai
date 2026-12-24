@@ -31,23 +31,39 @@ class SentinelWebAppInterface(
     private val activityRef = WeakReference(activity)
     private val context: Context get() = activityRef.get()?.applicationContext ?: webView.context
 
+    private fun isTrustedWebViewOrigin(url: String?): Boolean {
+        if (url.isNullOrBlank()) return false
+        val uri = try { Uri.parse(url) } catch (_: Exception) { return false }
+        val host = uri.host?.lowercase() ?: return false
+        val scheme = uri.scheme?.lowercase() ?: return false
+        if (scheme != "https" && scheme != "http") return false
+        return host == "localhost" ||
+            host == "10.0.2.2" ||
+            host.startsWith("192.168.") ||
+            host.endsWith(".onrender.com")
+    }
+
     /**
      * Dispatches native SOS SMS messages and high-priority system alerts
      */
     @JavascriptInterface
     fun triggerNativeSos(latitude: Double, longitude: Double, sosMessage: String, phoneNumbersCsv: String) {
-        val phones = phoneNumbersCsv.split(",").map { it.trim() }.filter { it.isNotEmpty() }
-        Log.i(TAG, "triggerNativeSos called for ${phones.size} contacts at ($latitude, $longitude)")
-
-        // 1. Trigger haptic distress buzz
-        triggerHapticAlert("SOS_ALARM")
-
-        // 2. High-priority Android notification
-        NotificationHelper.triggerDistressNotification(context, sosMessage)
-
-        // 3. Attempt direct SMS dispatch if permitted, or launch intent
+        val phones = phoneNumbersCsv.split(",").map { it.trim() }.filter { it.isNotEmpty() && it.length <= 20 }
         val act = activityRef.get() ?: return
         act.runOnUiThread {
+            if (!isTrustedWebViewOrigin(webView.url)) {
+                Log.w(TAG, "Blocked triggerNativeSos from untrusted origin: ${webView.url}")
+                return@runOnUiThread
+            }
+            Log.i(TAG, "triggerNativeSos called for ${phones.size} contacts at ($latitude, $longitude)")
+
+            // 1. Trigger haptic distress buzz
+            triggerHapticAlert("SOS_ALARM")
+
+            // 2. High-priority Android notification
+            NotificationHelper.triggerDistressNotification(context, sosMessage)
+
+            // 3. Attempt direct SMS dispatch if permitted, or launch intent
             var sentDirectCount = 0
             try {
                 val smsManager = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
@@ -159,6 +175,27 @@ class SentinelWebAppInterface(
         val notif = NotificationHelper.getForegroundServiceNotification(context, text)
         val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as? android.app.NotificationManager
         manager?.notify(1001, notif)
+    }
+
+    /**
+     * Allows user to explicitly start/stop native microphone monitoring from the UI
+     */
+    @JavascriptInterface
+    fun startNativeAudioMonitoring() {
+        val act = activityRef.get() as? MainActivity ?: return
+        act.runOnUiThread {
+            if (!isTrustedWebViewOrigin(webView.url)) return@runOnUiThread
+            act.setAudioMonitoringEnabled(true)
+        }
+    }
+
+    @JavascriptInterface
+    fun stopNativeAudioMonitoring() {
+        val act = activityRef.get() as? MainActivity ?: return
+        act.runOnUiThread {
+            if (!isTrustedWebViewOrigin(webView.url)) return@runOnUiThread
+            act.setAudioMonitoringEnabled(false)
+        }
     }
 
     /**

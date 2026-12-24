@@ -1,19 +1,21 @@
-import React, { useState, useEffect, useRef } from 'react';
-import { Navbar } from './components/Navbar';
-import { Dashboard } from './components/Dashboard';
-import { MapView } from './components/MapView';
+import React, { useState, useEffect, useRef, Suspense } from 'react';
+import { AppShell, AppTab } from './components/shell/AppShell';
+import { HomeView } from './components/home/HomeView';
 import { ContactsView } from './components/ContactsView';
 import { GeminiGuardianView } from './components/GeminiGuardianView';
 import { IncidentHistoryView } from './components/IncidentHistoryView';
 import { SettingsView } from './components/SettingsView';
-import { AndroidProjectHub } from './components/AndroidProjectHub';
 import { SafetyReadinessView } from './components/SafetyReadinessView';
 import { SafetySessionView } from './components/SafetySessionView';
-import { DeviceMonitoringView } from './components/DeviceMonitoringView';
 import { LoginModal } from './components/LoginModal';
-import { SosModal } from './components/SosModal';
+import { SosModal } from './components/emergency/SosModal';
 import { SafetyCheckInModal } from './components/SafetyCheckInModal';
+import { ThemeProvider } from './components/ui/ThemeContext';
+import { Toast } from './components/ui/Toast';
+import { Sheet } from './components/ui/Sheet';
+import { Button } from './components/ui/Button';
 import { api } from './services/api';
+import { scoreDistressContext } from './services/voiceSosMatcher';
 import {
   User,
   EmergencyContact,
@@ -27,8 +29,17 @@ import {
   IncidentAnalytics,
 } from './types/sentinel';
 
+const MapView = React.lazy(() =>
+  import('./components/MapView').then((m) => ({ default: m.MapView }))
+);
+
 export default function App() {
-  const [currentTab, setCurrentTab] = useState<string>('dashboard');
+  const [currentTab, setCurrentTab] = useState<AppTab>('home');
+  const [sosImmediate, setSosImmediate] = useState(false);
+  const [simulatorOpen, setSimulatorOpen] = useState(false);
+  const [voiceLang, setVoiceLang] = useState<string>(
+    () => localStorage.getItem('sentinel_voice_lang') || 'en-IN'
+  );
   const [user, setUser] = useState<User | null>(null);
   const [assessment, setAssessment] = useState<RiskAssessment | null>(null);
   const [contacts, setContacts] = useState<EmergencyContact[]>([]);
@@ -84,6 +95,42 @@ export default function App() {
   const audioContextRef = useRef<AudioContext | null>(null);
   const audioStreamRef = useRef<MediaStream | null>(null);
   const speechRecognizerRef = useRef<any>(null);
+  const micDesiredActiveRef = useRef<boolean>(false);
+  const lastVoiceTriggerRef = useRef<number>(0);
+  const settingsRef = useRef<UserSettings>(settings);
+  const sensorsRef = useRef<SensorState>(sensors);
+  const assessmentRef = useRef<RiskAssessment | null>(assessment);
+  const activeSessionRef = useRef<SafetySession | null>(activeSession);
+  const voiceLangRef = useRef<string>(voiceLang);
+  const mediaRecorderRef = useRef<MediaRecorder | null>(null);
+  const voiceChunkInFlightRef = useRef<boolean>(false);
+
+  const handleChangeVoiceLang = (lang: string) => {
+    setVoiceLang(lang);
+    voiceLangRef.current = lang;
+    localStorage.setItem('sentinel_voice_lang', lang);
+    if (speechRecognizerRef.current && micDesiredActiveRef.current) {
+      try {
+        speechRecognizerRef.current.stop();
+      } catch (_) {}
+    }
+  };
+
+  useEffect(() => {
+    settingsRef.current = settings;
+  }, [settings]);
+
+  useEffect(() => {
+    sensorsRef.current = sensors;
+  }, [sensors]);
+
+  useEffect(() => {
+    assessmentRef.current = assessment;
+  }, [assessment]);
+
+  useEffect(() => {
+    activeSessionRef.current = activeSession;
+  }, [activeSession]);
 
   const showToast = (msg: string) => {
     setToastMessage(msg);
@@ -274,40 +321,65 @@ export default function App() {
     }
   };
 
-  // Microphone Audio RMS & Speech Distress Detection
+  // Microphone Audio RMS & Multilingual Speech Distress Detection
   const handleToggleMic = async () => {
+    const bridge = typeof window !== 'undefined' ? (window as any).SentinelAndroidBridge : null;
+
     if (sensors.micActive) {
+      micDesiredActiveRef.current = false;
+      if (bridge && typeof bridge.stopNativeAudioMonitoring === 'function') {
+        try { bridge.stopNativeAudioMonitoring(); } catch (_) {}
+      }
       if (audioStreamRef.current) {
         audioStreamRef.current.getTracks().forEach((t) => t.stop());
+        audioStreamRef.current = null;
+      }
+      if (audioContextRef.current) {
+        audioContextRef.current.close().catch(() => {});
+        audioContextRef.current = null;
       }
       if (speechRecognizerRef.current) {
         try { speechRecognizerRef.current.stop(); } catch (_) {}
+        speechRecognizerRef.current = null;
+      }
+      if (mediaRecorderRef.current && mediaRecorderRef.current.state !== 'inactive') {
+        try { mediaRecorderRef.current.stop(); } catch (_) {}
+        mediaRecorderRef.current = null;
       }
       setSensors((prev) => ({ ...prev, micActive: false, currentAudioLevel: 0 }));
-      showToast('Microphone decibel monitoring stopped.');
+      showToast('Microphone monitoring stopped.');
       return;
+    }
+
+    if (bridge && typeof bridge.startNativeAudioMonitoring === 'function') {
+      try { bridge.startNativeAudioMonitoring(); } catch (_) {}
     }
 
     try {
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true, video: false });
       audioStreamRef.current = stream;
+      micDesiredActiveRef.current = true;
+
       const audioCtx = new (window.AudioContext || (window as any).webkitAudioContext)();
       audioContextRef.current = audioCtx;
       const source = audioCtx.createMediaStreamSource(stream);
       const analyser = audioCtx.createAnalyser();
-      analyser.fftSize = 256;
+      analyser.fftSize = 512;
       source.connect(analyser);
-      const dataArray = new Uint8Array(analyser.frequencyBinCount);
+      const timeDomainData = new Uint8Array(analyser.fftSize);
+      let sustainedLoudStart: number | null = null;
 
       const checkAudioLevel = () => {
-        if (!audioStreamRef.current?.active) return;
-        analyser.getByteFrequencyData(dataArray);
-        let sum = 0;
-        for (let i = 0; i < dataArray.length; i++) {
-          sum += dataArray[i];
+        if (!audioStreamRef.current?.active || !micDesiredActiveRef.current) return;
+        analyser.getByteTimeDomainData(timeDomainData);
+        let sumSq = 0;
+        for (let i = 0; i < timeDomainData.length; i++) {
+          const normalized = (timeDomainData[i] - 128) / 128;
+          sumSq += normalized * normalized;
         }
-        const avg = sum / dataArray.length;
-        const rmsPercent = Math.min(100, Math.round((avg / 128.0) * 100));
+        const rms = Math.sqrt(sumSq / timeDomainData.length);
+        // Scale true time-domain RMS to 0-100 (normal speech ~8-25, loud shout >70)
+        const rmsPercent = Math.min(100, Math.round(rms * 220));
 
         setSensors((prev) => ({
           ...prev,
@@ -315,36 +387,155 @@ export default function App() {
           lastMicReadingTime: new Date().toISOString(),
         }));
 
-        if (settings.autoSosOnCriticalAnomaly && rmsPercent >= settings.audioDistressThreshold) {
-          setSosModalOpen(true);
+        const currentSettings = settingsRef.current;
+        if (currentSettings.autoSosOnCriticalAnomaly && rmsPercent >= currentSettings.audioDistressThreshold) {
+          if (sustainedLoudStart === null) {
+            sustainedLoudStart = Date.now();
+          } else if (
+            Date.now() - sustainedLoudStart >= 600 &&
+            Date.now() - lastVoiceTriggerRef.current >= 5000
+          ) {
+            lastVoiceTriggerRef.current = Date.now();
+            sustainedLoudStart = null;
+            setSosModalOpen(true);
+          }
+        } else {
+          sustainedLoudStart = null;
         }
         requestAnimationFrame(checkAudioLevel);
       };
       checkAudioLevel();
 
-      // Web Speech API for distress words
+      // Web Speech API for fast, accurate distress keyword detection
       const SpeechRecognition = (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
       if (SpeechRecognition) {
-        const recognizer = new SpeechRecognition();
-        recognizer.continuous = true;
-        recognizer.interimResults = false;
-        recognizer.lang = 'en-IN';
-        recognizer.onresult = (event: any) => {
-          const transcript = event.results[event.results.length - 1][0].transcript.toLowerCase();
-          const distressKeywords = ['help', 'bachao', 'save me', 'stop', 'emergency', 'police'];
-          const matched = distressKeywords.some((kw) => transcript.includes(kw));
-          if (matched) {
-            setSensors((prev) => ({ ...prev, lastDistressPhrase: transcript }));
-            setSosModalOpen(true);
-          }
+        const startRecognizer = () => {
+          if (!micDesiredActiveRef.current || !audioStreamRef.current?.active) return;
+
+          const recognizer = new SpeechRecognition();
+          recognizer.continuous = true;
+          recognizer.interimResults = true;
+          recognizer.maxAlternatives = 5;
+          recognizer.lang = voiceLangRef.current || 'en-IN';
+
+          recognizer.onresult = (event: any) => {
+            if (Date.now() - lastVoiceTriggerRef.current < 5000) return;
+
+            for (let i = event.resultIndex; i < event.results.length; i++) {
+              const result = event.results[i];
+              const topTranscript = (result[0]?.transcript || '').trim();
+              if (topTranscript) {
+                setSensors((prev) => ({ ...prev, lastDistressPhrase: topTranscript }));
+              }
+
+              // Check all 5 alternatives with multilingual + contextual distress scorer
+              for (let altIdx = 0; altIdx < result.length; altIdx++) {
+                const alt = result[altIdx];
+                const transcript = (alt?.transcript || '').trim();
+                if (!transcript) continue;
+
+                const scored = scoreDistressContext({
+                  transcript,
+                  asrConfidence: typeof alt?.confidence === 'number' ? alt.confidence : 0.85,
+                  isFinal: Boolean(result.isFinal),
+                  audioRms: sensorsRef.current.currentAudioLevel,
+                  motionJerk: sensorsRef.current.currentMotionMagnitude,
+                  currentRiskLevel: assessmentRef.current?.riskLevel || 'LOW',
+                  hourOfDay: new Date().getHours(),
+                  inActiveSession: Boolean(activeSessionRef.current),
+                });
+
+                if (scored.shouldTriggerSos) {
+                  lastVoiceTriggerRef.current = Date.now();
+                  setSensors((prev) => ({ ...prev, lastDistressPhrase: transcript }));
+                  showToast(
+                    `Voice SOS (${scored.languageName}): "${scored.phrase}" (${Math.round(
+                      scored.confidenceScore * 100
+                    )}%)`
+                  );
+                  setSosModalOpen(true);
+                  return;
+                }
+              }
+            }
+          };
+
+          recognizer.onerror = (ev: any) => {
+            if (ev?.error === 'not-allowed' || ev?.error === 'service-not-allowed') {
+              micDesiredActiveRef.current = false;
+              showToast('Microphone speech permission blocked.');
+            }
+          };
+
+          recognizer.onend = () => {
+            // Brief 150ms delay prevents Chrome InvalidStateError on restart
+            if (micDesiredActiveRef.current && audioStreamRef.current?.active) {
+              setTimeout(() => {
+                startRecognizer();
+              }, 150);
+            }
+          };
+
+          try {
+            recognizer.start();
+            speechRecognizerRef.current = recognizer;
+          } catch (_) {}
         };
-        recognizer.start();
-        speechRecognizerRef.current = recognizer;
+
+        startRecognizer();
+      } else {
+        showToast('Speech keywords not supported in this browser; decibel guard active.');
+      }
+
+      // Gemini Multimodal Audio Analyzer (runs 2.5s clips when Gemini API is configured & voice activity is heard)
+      if (backendHealth?.geminiConfigured && typeof MediaRecorder !== 'undefined') {
+        try {
+          const recorder = new MediaRecorder(stream);
+          mediaRecorderRef.current = recorder;
+          recorder.ondataavailable = async (ev) => {
+            if (!micDesiredActiveRef.current || ev.data.size < 1000) return;
+            if (sensorsRef.current.currentAudioLevel < 10 || voiceChunkInFlightRef.current) return;
+            if (Date.now() - lastVoiceTriggerRef.current < 5000) return;
+
+            voiceChunkInFlightRef.current = true;
+            try {
+              const buf = await ev.data.arrayBuffer();
+              const bytes = new Uint8Array(buf);
+              let binary = '';
+              for (let i = 0; i < bytes.length; i++) binary += String.fromCharCode(bytes[i]);
+              const base64 = btoa(binary);
+              const res = await api.analyzeVoiceAudio(base64, ev.data.type || 'audio/webm');
+              if (res.transcript) {
+                setSensors((prev) => ({ ...prev, lastDistressPhrase: res.transcript }));
+                const scored = scoreDistressContext({
+                  transcript: res.transcript,
+                  asrConfidence: res.confidence ?? 0.85,
+                  isFinal: true,
+                  audioRms: sensorsRef.current.currentAudioLevel,
+                  motionJerk: sensorsRef.current.currentMotionMagnitude,
+                  currentRiskLevel: assessmentRef.current?.riskLevel || 'LOW',
+                  hourOfDay: new Date().getHours(),
+                  inActiveSession: Boolean(activeSessionRef.current),
+                });
+                if (scored.shouldTriggerSos || (res.isDistress && (res.confidence ?? 0) >= 0.75)) {
+                  lastVoiceTriggerRef.current = Date.now();
+                  showToast(`AI Voice SOS (${res.language || scored.languageName}): "${res.transcript}"`);
+                  setSosModalOpen(true);
+                }
+              }
+            } catch (_) {
+            } finally {
+              voiceChunkInFlightRef.current = false;
+            }
+          };
+          recorder.start(2500);
+        } catch (_) {}
       }
 
       setSensors((prev) => ({ ...prev, micActive: true, micPermission: 'granted' }));
-      showToast('Live microphone decibel metering active.');
+      showToast('Live microphone & keyword guard active.');
     } catch (err: any) {
+      micDesiredActiveRef.current = false;
       console.warn('Microphone permission denied:', err.message);
       setSensors((prev) => ({ ...prev, micPermission: 'denied', micActive: false, currentAudioLevel: 0, micError: err.message }));
     }
@@ -633,21 +824,19 @@ export default function App() {
   };
 
   const currentRiskLevel: RiskLevel = assessment?.riskLevel || 'LOW';
+  const readinessPendingCount =
+    (contacts.length === 0 ? 1 : 0) +
+    (!sensors.gpsActive ? 1 : 0) +
+    (!sensors.micActive ? 1 : 0) +
+    (!sensors.motionActive ? 1 : 0);
 
   return (
-    <div className="min-h-screen bg-slate-950 text-slate-100 flex flex-col font-sans selection:bg-cyan-500 selection:text-slate-950">
-      {/* Toast Notification Banner */}
-      {toastMessage && (
-        <div className="fixed bottom-5 right-5 z-50 p-3.5 rounded-xl bg-slate-900 border border-cyan-500/40 text-cyan-300 text-xs font-semibold shadow-2xl animate-in slide-in-from-bottom-2 flex items-center space-x-2">
-          <span className="w-2 h-2 rounded-full bg-cyan-400" />
-          <span>{toastMessage}</span>
-        </div>
-      )}
+    <ThemeProvider>
+      <Toast message={toastMessage} />
 
-      {/* Top Sticky Navigation Bar */}
-      <Navbar
+      <AppShell
         currentTab={currentTab}
-        setCurrentTab={setCurrentTab}
+        onSelectTab={setCurrentTab}
         user={user}
         onOpenLogin={() => setLoginModalOpen(true)}
         onLogout={() => {
@@ -655,40 +844,46 @@ export default function App() {
           setUser(null);
           showToast('Signed out successfully.');
         }}
-        onTriggerSos={() => setSosModalOpen(true)}
-        currentRiskLevel={currentRiskLevel}
-        monitoringActive={sensors.gpsActive || sensors.micActive || sensors.motionActive}
+        onTapSos={() => {
+          setSosImmediate(false);
+          setSosModalOpen(true);
+        }}
+        onHoldSosImmediate={() => {
+          setSosImmediate(true);
+          setSosModalOpen(true);
+        }}
         hasActiveSession={Boolean(activeSession)}
-      />
-
-      {/* Main Content Viewport */}
-      <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6">
-        {currentTab === 'dashboard' && (
-          <Dashboard
-            user={user}
+        isOffline={backendHealth?.status === 'offline'}
+        activeScenario={activeScenario}
+        onOpenSimulator={() => setSimulatorOpen(true)}
+        readinessPendingCount={readinessPendingCount}
+      >
+        {currentTab === 'home' && (
+          <HomeView
             assessment={assessment}
             sensors={sensors}
             contacts={contacts}
             recentEvents={historyEvents}
             hotspots={hotspots}
             activeSession={activeSession}
-            activeScenario={activeScenario}
-            onTriggerSos={() => setSosModalOpen(true)}
-            onRefreshTelemetry={handleReScanTelemetry}
-            onNavigateTab={(tab) => setCurrentTab(tab)}
-            onSimulateScenario={handleSimulateScenario}
+            readinessPendingCount={readinessPendingCount}
+            onNavigateTab={setCurrentTab}
             onOpenCheckIn={() => setCheckInModalOpen(true)}
+            onToggleGps={handleToggleGps}
             onToggleMic={handleToggleMic}
             onToggleMotion={handleToggleMotion}
-            onToggleGps={handleToggleGps}
+            onRefreshTelemetry={handleReScanTelemetry}
+            voiceLang={voiceLang}
+            onChangeVoiceLang={handleChangeVoiceLang}
           />
         )}
 
-        {currentTab === 'session' && (
+        {currentTab === 'commute' && (
           <SafetySessionView
             activeSession={activeSession}
             sessionHistory={sessionHistory}
             sensors={sensors}
+            contacts={contacts}
             onStartSession={handleStartSession}
             onCheckInSession={handleCheckInSession}
             onCompleteSession={handleCompleteSession}
@@ -700,7 +895,7 @@ export default function App() {
             sensors={sensors}
             contacts={contacts}
             backendStatus={backendHealth}
-            onNavigateTab={(tab) => setCurrentTab(tab)}
+            onNavigateTab={setCurrentTab}
             onRequestGps={requestLocation}
             onRequestMic={handleToggleMic}
             onRequestMotion={handleToggleMotion}
@@ -712,26 +907,21 @@ export default function App() {
           />
         )}
 
-        {currentTab === 'monitoring' && (
-          <DeviceMonitoringView
-            sensors={sensors}
-            assessment={assessment}
-            activeScenario={activeScenario}
-            onToggleGps={handleToggleGps}
-            onToggleMic={handleToggleMic}
-            onToggleMotion={handleToggleMotion}
-            onSimulateScenario={handleSimulateScenario}
-            onRefreshTelemetry={handleReScanTelemetry}
-          />
-        )}
-
         {currentTab === 'map' && (
-          <MapView
-            hotspots={hotspots}
-            userLat={sensors.lat}
-            userLng={sensors.lng}
-            onLocateUser={requestLocation}
-          />
+          <Suspense
+            fallback={
+              <div className="p-6 text-center text-[14px] text-ink-3">
+                Loading Safety Map…
+              </div>
+            }
+          >
+            <MapView
+              hotspots={hotspots}
+              userLat={sensors.lat}
+              userLng={sensors.lng}
+              onLocateUser={requestLocation}
+            />
+          </Suspense>
         )}
 
         {currentTab === 'contacts' && (
@@ -747,7 +937,10 @@ export default function App() {
           <GeminiGuardianView
             currentRiskLevel={currentRiskLevel}
             userLocationName="Bengaluru (Central Metro Corridor)"
-            onTriggerSos={() => setSosModalOpen(true)}
+            onTriggerSos={() => {
+              setSosImmediate(false);
+              setSosModalOpen(true);
+            }}
           />
         )}
 
@@ -760,17 +953,54 @@ export default function App() {
           />
         )}
 
-        {currentTab === 'android' && <AndroidProjectHub />}
-
         {currentTab === 'settings' && (
           <SettingsView
             user={user}
             settings={settings}
+            sensors={sensors}
+            assessment={assessment}
+            activeScenario={activeScenario}
             onSaveSettings={handleSaveSettings}
             onClearHistory={handleClearHistory}
+            onToggleGps={handleToggleGps}
+            onToggleMic={handleToggleMic}
+            onToggleMotion={handleToggleMotion}
+            onSimulateScenario={handleSimulateScenario}
+            onRefreshTelemetry={handleReScanTelemetry}
           />
         )}
-      </main>
+      </AppShell>
+
+      {/* Scenario Simulator Sheet (Developer Mode) */}
+      <Sheet
+        isOpen={simulatorOpen}
+        onClose={() => setSimulatorOpen(false)}
+        title="Scenario simulator"
+        subtitle="Test how Sentinel responds to different signal levels"
+      >
+        <div className="space-y-2.5">
+          {(
+            [
+              { id: 'live', label: 'Use live phone sensors' },
+              { id: 'normal', label: 'Simulate normal walk (Low)' },
+              { id: 'night_commute', label: 'Simulate night commute (Moderate)' },
+              { id: 'high_distress', label: 'Simulate high distress (High)' },
+            ] as const
+          ).map((sc) => (
+            <Button
+              key={sc.id}
+              variant={activeScenario === sc.id ? 'primary' : 'secondary'}
+              fullWidth
+              onClick={() => {
+                handleSimulateScenario(sc.id);
+                setSimulatorOpen(false);
+              }}
+            >
+              {sc.label}
+            </Button>
+          ))}
+        </div>
+      </Sheet>
 
       {/* Login & Registration Modal */}
       <LoginModal
@@ -782,18 +1012,23 @@ export default function App() {
         }}
       />
 
-      {/* Emergency SOS Countdown & Dispatch Modal */}
+      {/* 3-Stage Emergency SOS Flow */}
       <SosModal
         isOpen={sosModalOpen}
-        onClose={() => setSosModalOpen(false)}
+        startImmediate={sosImmediate}
+        onClose={() => {
+          setSosModalOpen(false);
+          setSosImmediate(false);
+        }}
         lat={sensors.lat}
         lng={sensors.lng}
         accuracy={sensors.accuracy}
         contacts={contacts}
+        smsTemplate={settings.emergencySmsTemplate}
         onConfirmDispatch={handleConfirmSos}
       />
 
-      {/* Safety Check-In Modal */}
+      {/* Safety Check-In Sheet */}
       <SafetyCheckInModal
         isOpen={checkInModalOpen}
         onClose={() => setCheckInModalOpen(false)}
@@ -805,6 +1040,6 @@ export default function App() {
           setAnalytics(stats);
         }}
       />
-    </div>
+    </ThemeProvider>
   );
 }

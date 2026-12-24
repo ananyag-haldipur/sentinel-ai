@@ -2,23 +2,20 @@ import React, { useState, useEffect } from 'react';
 import {
   Navigation,
   Clock,
-  MapPin,
   CheckCircle2,
+  Plus,
+  Users,
   AlertTriangle,
-  Play,
-  Square,
-  Share2,
   History,
-  Timer,
-  ChevronRight,
-  Info,
 } from 'lucide-react';
-import { SafetySession, SensorState } from '../types/sentinel';
+import { SafetySession, SensorState, EmergencyContact } from '../types/sentinel';
+import { Button } from './ui/Button';
 
 interface SafetySessionViewProps {
   activeSession: SafetySession | null;
   sessionHistory: SafetySession[];
   sensors: SensorState;
+  contacts?: EmergencyContact[];
   onStartSession: (data: {
     destination: string;
     expectedArrivalTime?: string;
@@ -35,338 +32,308 @@ export const SafetySessionView: React.FC<SafetySessionViewProps> = ({
   activeSession,
   sessionHistory,
   sensors,
+  contacts = [],
   onStartSession,
   onCheckInSession,
   onCompleteSession,
 }) => {
   const [destination, setDestination] = useState('');
   const [arrivalMinutes, setArrivalMinutes] = useState(30);
+  const [extraMinutes, setExtraMinutes] = useState(0);
   const [intervalMinutes, setIntervalMinutes] = useState(15);
   const [notes, setNotes] = useState('');
-  const [checkInNote, setCheckInNote] = useState('');
   const [submitting, setSubmitting] = useState(false);
-  const [elapsedSeconds, setElapsedSeconds] = useState(0);
+  const [nowMs, setNowMs] = useState(Date.now());
 
-  // Timer loop for active session
   useEffect(() => {
-    if (!activeSession) {
-      setElapsedSeconds(0);
-      return;
+    setExtraMinutes(0);
+    if (!activeSession) return;
+    const id = setInterval(() => setNowMs(Date.now()), 1000);
+    return () => clearInterval(id);
+  }, [activeSession?.id]);
+
+  // Compute remaining seconds from expectedArrivalTime + extraMinutes
+  const remainingInfo = React.useMemo(() => {
+    if (!activeSession) return { remainingSec: 0, overdue: false };
+    const start = new Date(activeSession.startedAt).getTime();
+    let targetMs = start + (30 + extraMinutes) * 60 * 1000;
+
+    if (activeSession.expectedArrivalTime) {
+      const [hh, mm] = activeSession.expectedArrivalTime.split(':').map(Number);
+      if (!isNaN(hh) && !isNaN(mm)) {
+        const eta = new Date(start);
+        eta.setHours(hh, mm, 0, 0);
+        if (eta.getTime() < start) eta.setDate(eta.getDate() + 1);
+        targetMs = eta.getTime() + extraMinutes * 60 * 1000;
+      }
     }
 
-    const startTime = new Date(activeSession.startedAt).getTime();
-    const interval = setInterval(() => {
-      const now = Date.now();
-      setElapsedSeconds(Math.max(0, Math.floor((now - startTime) / 1000)));
-    }, 1000);
+    const diffSec = Math.floor((targetMs - nowMs) / 1000);
+    return {
+      remainingSec: Math.abs(diffSec),
+      overdue: diffSec < 0,
+    };
+  }, [activeSession, nowMs, extraMinutes]);
 
-    return () => clearInterval(interval);
-  }, [activeSession]);
-
-  const formatTimer = (totalSec: number) => {
-    const mins = Math.floor(totalSec / 60);
+  const formatCountdown = (totalSec: number) => {
+    const hrs = Math.floor(totalSec / 3600);
+    const mins = Math.floor((totalSec % 3600) / 60);
     const secs = totalSec % 60;
-    const hours = Math.floor(mins / 60);
-    const remMins = mins % 60;
-    if (hours > 0) {
-      return `${hours}h ${remMins.toString().padStart(2, '0')}m ${secs.toString().padStart(2, '0')}s`;
+    if (hrs > 0) {
+      return `${hrs}:${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
     }
-    return `${mins.toString().padStart(2, '0')}:${secs.toString().padStart(2, '0')}`;
+    return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
   };
 
   const handleStart = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!destination.trim()) return;
-
     setSubmitting(true);
     try {
-      const expectedTime = new Date(Date.now() + arrivalMinutes * 60000).toISOString();
+      const arrivalDate = new Date(Date.now() + arrivalMinutes * 60000);
+      const arrivalFormatted = arrivalDate.toLocaleTimeString([], {
+        hour: '2-digit',
+        minute: '2-digit',
+        hour12: false,
+      });
+
       await onStartSession({
         destination: destination.trim(),
-        expectedArrivalTime: expectedTime,
+        expectedArrivalTime: arrivalFormatted,
         checkInIntervalMinutes: intervalMinutes,
-        notes: notes.trim(),
+        notes: notes.trim() || undefined,
         lat: sensors.lat,
         lng: sensors.lng,
       });
       setDestination('');
       setNotes('');
-    } catch (err: any) {
-      alert('Failed to start session: ' + err.message);
     } finally {
       setSubmitting(false);
     }
   };
 
-  const handleCheckIn = async () => {
+  const handleAdd10Minutes = async () => {
     if (!activeSession) return;
-    setSubmitting(true);
-    try {
-      await onCheckInSession(activeSession.id, checkInNote || 'User confirmed status in transit.');
-      setCheckInNote('');
-    } catch (err: any) {
-      alert('Check-in failed: ' + err.message);
-    } finally {
-      setSubmitting(false);
-    }
+    setExtraMinutes((m) => m + 10);
+    await onCheckInSession(activeSession.id, 'Extended commute ETA by 10 minutes');
   };
-
-  // Check if session has exceeded expected arrival time
-  const isOverdue = activeSession?.expectedArrivalTime
-    ? Date.now() > new Date(activeSession.expectedArrivalTime).getTime()
-    : false;
 
   return (
-    <div className="space-y-6 max-w-5xl mx-auto pb-12">
-      {/* Header */}
-      <div className="p-5 rounded-2xl bg-slate-900 border border-slate-800 shadow-xl flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div>
-          <div className="flex items-center space-x-2">
-            <h1 className="text-lg font-bold text-white tracking-wide">User-Controlled Safety Session</h1>
-            <span className={`text-[10px] px-2 py-0.5 rounded-full font-mono font-bold uppercase ${
-              activeSession
-                ? 'bg-cyan-950 text-cyan-300 border border-cyan-800'
-                : 'bg-slate-800 text-slate-400'
-            }`}>
-              {activeSession ? 'SESSION ACTIVE' : 'NO ACTIVE SESSION'}
-            </span>
-          </div>
-          <p className="text-xs text-slate-400 mt-0.5">
-            Real-time commute tracking, interval check-in reminders, and safe arrival confirmation
-          </p>
-        </div>
+    <div className="space-y-6 max-w-2xl mx-auto">
+      <div>
+        <h1 className="text-[22px] leading-[28px] font-bold text-ink tracking-tight">
+          Safe Commute
+        </h1>
+        <p className="text-[14px] text-ink-2 mt-1">
+          Set your destination and arrival time so Sentinel can watch your trip.
+        </p>
       </div>
 
-      {/* Active Session Display */}
       {activeSession ? (
-        <div className={`p-6 rounded-2xl border shadow-2xl relative overflow-hidden space-y-6 ${
-          isOverdue
-            ? 'bg-gradient-to-b from-amber-950/40 via-slate-900 to-slate-900 border-amber-500/50'
-            : 'bg-gradient-to-b from-cyan-950/30 via-slate-900 to-slate-900 border-cyan-500/40'
-        }`}>
-          {isOverdue && (
-            <div className="p-3.5 rounded-xl bg-amber-950/60 border border-amber-500/50 text-amber-300 text-xs flex items-center space-x-2.5">
-              <AlertTriangle className="w-4 h-4 flex-shrink-0 text-amber-400" />
-              <span>
-                <strong>Commute Window Exceeded:</strong> Expected arrival time was reached. Please confirm your safe arrival below.
-              </span>
-            </div>
-          )}
-
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-5 border-b border-slate-800">
+        /* Active Commute View */
+        <div className="bg-surface border border-border rounded-[16px] p-5 sm:p-6 space-y-6">
+          <div className="flex items-start justify-between gap-3">
             <div>
-              <span className="text-[11px] font-mono text-cyan-400 font-semibold uppercase tracking-wider block">
-                Destination Target
-              </span>
-              <h2 className="text-xl font-extrabold text-white mt-0.5">{activeSession.destination}</h2>
-              {activeSession.notes && (
-                <p className="text-xs text-slate-400 mt-1">{activeSession.notes}</p>
+              <div className="inline-flex items-center gap-2 text-[13px] font-semibold text-risk-low">
+                <span className="w-2 h-2 rounded-full bg-risk-low animate-slow-pulse" />
+                <span>Commute active</span>
+              </div>
+              <h2 className="text-[20px] font-bold text-ink mt-1">
+                {activeSession.destination}
+              </h2>
+              {activeSession.expectedArrivalTime && (
+                <p className="text-[13px] text-ink-3 mt-0.5">
+                  Expected arrival: {activeSession.expectedArrivalTime}
+                  {extraMinutes > 0 ? ` (+${extraMinutes} min)` : ''}
+                </p>
               )}
             </div>
+          </div>
 
-            <div className="sm:text-right">
-              <span className="text-[10px] font-mono text-slate-500 uppercase block">Elapsed Time</span>
-              <div className="text-3xl font-black text-white font-mono tracking-tight tabular-nums">
-                {formatTimer(elapsedSeconds)}
+          {/* Large Time Remaining */}
+          <div className="py-4 border-y border-border text-center">
+            <div className="text-[13px] font-semibold text-ink-3 mb-1">
+              {remainingInfo.overdue ? 'Past expected arrival by' : 'Time remaining'}
+            </div>
+            <div
+              className={`text-[52px] leading-[58px] font-bold tabular-nums tracking-tight ${
+                remainingInfo.overdue ? 'text-risk-mod' : 'text-ink'
+              }`}
+            >
+              {formatCountdown(remainingInfo.remainingSec)}
+            </div>
+            {remainingInfo.overdue && (
+              <div className="mt-2 inline-flex items-center gap-1.5 text-[13px] font-semibold text-risk-mod">
+                <AlertTriangle className="w-4 h-4" />
+                <span>Tap “I’ve arrived” or add 10 minutes</span>
               </div>
-            </div>
+            )}
           </div>
 
-          {/* Telemetry and Milestones */}
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
-            <div className="p-3 rounded-xl bg-slate-950/70 border border-slate-850">
-              <span className="text-slate-500 font-semibold text-[10px] uppercase block">Started At</span>
-              <span className="font-mono text-slate-200 mt-0.5 block">
-                {new Date(activeSession.startedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
-              </span>
-            </div>
-            <div className="p-3 rounded-xl bg-slate-950/70 border border-slate-850">
-              <span className="text-slate-500 font-semibold text-[10px] uppercase block">Expected By</span>
-              <span className="font-mono text-cyan-300 mt-0.5 block">
-                {activeSession.expectedArrivalTime
-                  ? new Date(activeSession.expectedArrivalTime).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
-                  : 'Flexible'}
-              </span>
-            </div>
-            <div className="p-3 rounded-xl bg-slate-950/70 border border-slate-850">
-              <span className="text-slate-500 font-semibold text-[10px] uppercase block">GPS Location</span>
-              <span className="font-mono text-emerald-400 mt-0.5 block truncate">
-                {sensors.lat && sensors.lng
-                  ? `${sensors.lat.toFixed(4)}, ${sensors.lng.toFixed(4)}`
-                  : 'Location fix unavailable'}
-              </span>
-            </div>
-          </div>
+          {/* Plain Missed Check-In Policy */}
+          <p className="text-[13px] leading-[19px] text-ink-2">
+            If you miss a check-in ({activeSession.checkInIntervalMinutes || 15} min interval) or pass your expected arrival without confirming, Sentinel marks this commute overdue and readies an alert for your emergency contacts.
+          </p>
 
-          {/* Action Row */}
-          <div className="space-y-3 pt-2">
-            <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
-              <input
-                type="text"
-                value={checkInNote}
-                onChange={(e) => setCheckInNote(e.target.value)}
-                placeholder="Optional check-in note (e.g. Boarded Metro at Indiranagar)..."
-                className="flex-1 px-3.5 py-2.5 bg-slate-950 border border-slate-800 rounded-xl text-xs text-white placeholder-slate-500 focus:outline-none focus:border-cyan-500"
-              />
-              <button
-                onClick={handleCheckIn}
-                disabled={submitting}
-                className="px-4 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-cyan-300 font-bold text-xs border border-slate-700 transition-colors cursor-pointer shrink-0"
-              >
-                Periodic Check-In
-              </button>
-            </div>
+          {/* 56px Primary "I've arrived" + Secondary "Add 10 minutes" */}
+          <div className="space-y-3">
+            <Button
+              variant="primary"
+              size="lg"
+              fullWidth
+              disabled={submitting}
+              onClick={async () => {
+                setSubmitting(true);
+                try {
+                  await onCompleteSession(activeSession.id, 'COMPLETED');
+                } finally {
+                  setSubmitting(false);
+                }
+              }}
+            >
+              <CheckCircle2 className="w-5 h-5" />
+              <span>I’ve arrived</span>
+            </Button>
 
-            <div className="flex items-center space-x-3 pt-2">
-              <button
-                onClick={() => onCompleteSession(activeSession.id, 'COMPLETED')}
-                disabled={submitting}
-                className="flex-1 py-3 px-4 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-400 hover:to-teal-400 text-slate-950 font-black text-xs uppercase tracking-wider shadow-lg shadow-emerald-500/20 transition-all cursor-pointer flex items-center justify-center space-x-2"
+            <div className="grid grid-cols-2 gap-3">
+              <Button variant="secondary" onClick={handleAdd10Minutes}>
+                <Plus className="w-4 h-4 text-accent" />
+                <span>Add 10 minutes</span>
+              </Button>
+              <Button
+                variant="outline"
+                onClick={() => onCompleteSession(activeSession.id, 'CANCELLED')}
               >
-                <CheckCircle2 className="w-4 h-4" />
-                <span>I Have Arrived Safely</span>
-              </button>
-              <button
-                onClick={() => {
-                  if (window.confirm('Are you sure you want to cancel this safety session?')) {
-                    onCompleteSession(activeSession.id, 'CANCELLED');
-                  }
-                }}
-                disabled={submitting}
-                className="py-3 px-4 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 font-bold text-xs uppercase transition-colors cursor-pointer"
-              >
-                End Session
-              </button>
+                <span>Cancel commute</span>
+              </Button>
             </div>
           </div>
         </div>
       ) : (
-        /* Start New Session Form */
-        <div className="p-6 rounded-2xl bg-slate-900 border border-slate-800 shadow-xl space-y-4">
-          <div className="pb-3 border-b border-slate-800">
-            <h2 className="text-base font-bold text-white flex items-center space-x-2">
-              <Play className="w-4 h-4 text-cyan-400" />
-              <span>Start New Safety Commute Session</span>
-            </h2>
-            <p className="text-xs text-slate-400 mt-0.5">
-              Specify your destination to enable automatic timer tracking and check-in reminders
+        /* Pre-Start Commute Form */
+        <form
+          onSubmit={handleStart}
+          className="bg-surface border border-border rounded-[16px] p-5 space-y-5"
+        >
+          <div className="space-y-1.5">
+            <label className="text-[13px] font-semibold text-ink-2 block">
+              Destination
+            </label>
+            <input
+              type="text"
+              value={destination}
+              onChange={(e) => setDestination(e.target.value)}
+              placeholder="e.g. Indiranagar Metro Station"
+              required
+              className="w-full min-h-[48px] px-3.5 bg-bg border border-border rounded-[12px] text-[15px] text-ink placeholder:text-ink-3 focus:outline-none focus:border-accent"
+            />
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div className="space-y-1.5">
+              <label className="text-[13px] font-semibold text-ink-2 block">
+                Expected arrival
+              </label>
+              <select
+                value={arrivalMinutes}
+                onChange={(e) => setArrivalMinutes(Number(e.target.value))}
+                className="w-full min-h-[48px] px-3.5 bg-bg border border-border rounded-[12px] text-[15px] text-ink focus:outline-none focus:border-accent"
+              >
+                <option value={15}>In 15 minutes</option>
+                <option value={30}>In 30 minutes</option>
+                <option value={45}>In 45 minutes</option>
+                <option value={60}>In 1 hour</option>
+                <option value={90}>In 1 hour 30 min</option>
+              </select>
+            </div>
+
+            <div className="space-y-1.5">
+              <label className="text-[13px] font-semibold text-ink-2 block">
+                Check-in reminder
+              </label>
+              <select
+                value={intervalMinutes}
+                onChange={(e) => setIntervalMinutes(Number(e.target.value))}
+                className="w-full min-h-[48px] px-3.5 bg-bg border border-border rounded-[12px] text-[15px] text-ink focus:outline-none focus:border-accent"
+              >
+                <option value={10}>Every 10 minutes</option>
+                <option value={15}>Every 15 minutes</option>
+                <option value={30}>Every 30 minutes</option>
+              </select>
+            </div>
+          </div>
+
+          {/* Who Gets Alerted */}
+          <div className="p-3.5 rounded-[12px] bg-bg border border-border space-y-1.5">
+            <div className="flex items-center gap-2 text-[13px] font-semibold text-ink">
+              <Users className="w-4 h-4 text-accent" />
+              <span>Who gets alerted if a check-in is missed</span>
+            </div>
+            <p className="text-[13px] text-ink-2">
+              {contacts.length > 0
+                ? contacts.map((c) => `${c.name} (${c.relationship})`).join(', ')
+                : 'No emergency contacts added yet. Add a contact in the avatar menu so someone can be notified.'}
+            </p>
+            <p className="text-[12px] text-ink-3">
+              If a check-in is missed or your arrival passes unconfirmed, Sentinel prepares an alert for these contacts.
             </p>
           </div>
 
-          <form onSubmit={handleStart} className="space-y-4">
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <div>
-                <label className="block text-xs font-semibold text-slate-300 mb-1.5">Destination Target *</label>
-                <input
-                  type="text"
-                  required
-                  value={destination}
-                  onChange={(e) => setDestination(e.target.value)}
-                  placeholder="e.g. Indiranagar Residence, Office, Metro Station"
-                  className="w-full px-3.5 py-2.5 bg-slate-950 border border-slate-800 rounded-xl text-xs text-white placeholder-slate-600 focus:outline-none focus:border-cyan-500"
-                />
-              </div>
-
-              <div>
-                <label className="block text-xs font-semibold text-slate-300 mb-1.5">Expected Commute Duration</label>
-                <select
-                  value={arrivalMinutes}
-                  onChange={(e) => setArrivalMinutes(Number(e.target.value))}
-                  className="w-full px-3.5 py-2.5 bg-slate-950 border border-slate-800 rounded-xl text-xs text-white focus:outline-none focus:border-cyan-500"
-                >
-                  <option value={15}>15 Minutes</option>
-                  <option value={30}>30 Minutes</option>
-                  <option value={45}>45 Minutes</option>
-                  <option value={60}>60 Minutes (1 Hour)</option>
-                  <option value={90}>90 Minutes (1.5 Hours)</option>
-                  <option value={120}>120 Minutes (2 Hours)</option>
-                </select>
-              </div>
-
-              <div>
-                <label className="block text-xs font-semibold text-slate-300 mb-1.5">Check-In Prompt Interval</label>
-                <select
-                  value={intervalMinutes}
-                  onChange={(e) => setIntervalMinutes(Number(e.target.value))}
-                  className="w-full px-3.5 py-2.5 bg-slate-950 border border-slate-800 rounded-xl text-xs text-white focus:outline-none focus:border-cyan-500"
-                >
-                  <option value={10}>Every 10 Minutes</option>
-                  <option value={15}>Every 15 Minutes</option>
-                  <option value={20}>Every 20 Minutes</option>
-                  <option value={30}>Every 30 Minutes</option>
-                </select>
-              </div>
-
-              <div>
-                <label className="block text-xs font-semibold text-slate-300 mb-1.5">Optional Commute Note / Route</label>
-                <input
-                  type="text"
-                  value={notes}
-                  onChange={(e) => setNotes(e.target.value)}
-                  placeholder="e.g. Taking Purple Line Metro from MG Road"
-                  className="w-full px-3.5 py-2.5 bg-slate-950 border border-slate-800 rounded-xl text-xs text-white placeholder-slate-600 focus:outline-none focus:border-cyan-500"
-                />
-              </div>
-            </div>
-
-            <div className="pt-2 flex justify-end">
-              <button
-                type="submit"
-                disabled={submitting || !destination.trim()}
-                className="w-full sm:w-auto px-6 py-2.5 rounded-xl bg-gradient-to-r from-cyan-500 to-teal-500 hover:from-cyan-400 hover:to-teal-400 text-slate-950 font-bold text-xs shadow-md shadow-cyan-500/20 disabled:opacity-50 transition-all cursor-pointer"
-              >
-                {submitting ? 'Starting Session...' : 'Start Commute Session'}
-              </button>
-            </div>
-          </form>
-        </div>
+          <Button
+            type="submit"
+            variant="primary"
+            size="lg"
+            fullWidth
+            disabled={submitting || !destination.trim()}
+          >
+            <Navigation className="w-5 h-5" />
+            <span>{submitting ? 'Starting…' : 'Start safe commute'}</span>
+          </Button>
+        </form>
       )}
 
-      {/* Session History */}
-      <div className="p-6 rounded-2xl bg-slate-900 border border-slate-800 shadow-md space-y-4">
-        <h3 className="text-xs font-bold uppercase tracking-wider text-slate-400 flex items-center space-x-2">
-          <History className="w-4 h-4 text-cyan-400" />
-          <span>Past Commute Sessions History</span>
-        </h3>
-
-        {sessionHistory.length > 0 ? (
-          <div className="space-y-2.5">
-            {sessionHistory.map((sess) => (
+      {/* Past Commutes */}
+      {sessionHistory.length > 0 && (
+        <div className="space-y-2.5">
+          <div className="flex items-center gap-2 px-1 text-[14px] font-semibold text-ink-2">
+            <History className="w-4 h-4" />
+            <span>Past commutes</span>
+          </div>
+          <div className="bg-surface border border-border rounded-[16px] divide-y divide-border overflow-hidden">
+            {sessionHistory.slice(0, 5).map((s) => (
               <div
-                key={sess.id}
-                className="p-3.5 rounded-xl bg-slate-950 border border-slate-850 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs"
+                key={s.id}
+                className="px-4 py-3 flex items-center justify-between gap-3"
               >
-                <div>
-                  <div className="flex items-center space-x-2">
-                    <span className="font-bold text-white">{sess.destination}</span>
-                    <span className={`px-2 py-0.5 rounded text-[10px] font-mono font-bold uppercase ${
-                      sess.status === 'COMPLETED'
-                        ? 'bg-emerald-950 text-emerald-400 border border-emerald-800/40'
-                        : sess.status === 'CANCELLED'
-                        ? 'bg-slate-800 text-slate-400'
-                        : 'bg-amber-950 text-amber-400'
-                    }`}>
-                      {sess.status}
+                <div className="min-w-0">
+                  <div className="text-[15px] font-medium text-ink truncate">
+                    {s.destination}
+                  </div>
+                  <div className="text-[12px] text-ink-3 flex items-center gap-1.5 mt-0.5">
+                    <Clock className="w-3.5 h-3.5" />
+                    <span>
+                      {new Date(s.startedAt).toLocaleDateString()} ·{' '}
+                      {new Date(s.startedAt).toLocaleTimeString([], {
+                        hour: '2-digit',
+                        minute: '2-digit',
+                      })}
                     </span>
                   </div>
-                  <div className="text-[11px] text-slate-400 mt-0.5">
-                    Started: {new Date(sess.startedAt).toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })}
-                    {sess.endedAt && ` · Completed: ${new Date(sess.endedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`}
-                  </div>
                 </div>
-
-                <div className="text-right text-[11px] font-mono text-slate-500">
-                  {sess.history?.length || 1} milestone updates
-                </div>
+                <span
+                  className={`text-[12px] font-semibold px-2.5 py-1 rounded-[10px] ${
+                    s.status === 'COMPLETED'
+                      ? 'bg-risk-low/12 text-risk-low'
+                      : 'bg-raised text-ink-3'
+                  }`}
+                >
+                  {s.status === 'COMPLETED' ? 'Arrived safely' : s.status}
+                </span>
               </div>
             ))}
           </div>
-        ) : (
-          <div className="text-center py-6 text-slate-500 text-xs">
-            No past sessions recorded yet.
-          </div>
-        )}
-      </div>
+        </div>
+      )}
     </div>
   );
 };

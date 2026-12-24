@@ -103,9 +103,17 @@ CREATE TABLE IF NOT EXISTS checkin_logs (
     timestamp TEXT NOT NULL,
     FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
 );
+
+CREATE TABLE IF NOT EXISTS user_sessions (
+    token TEXT PRIMARY KEY,
+    user_id TEXT NOT NULL,
+    expires_at TEXT NOT NULL,
+    created_at TEXT NOT NULL,
+    FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+);
 `);
 
-// Password hashing utility using PBKDF2
+// Password hashing utility using PBKDF2 + constant-time verification
 function hashPassword(pwd: string): string {
   const salt = crypto.randomBytes(16).toString('hex');
   const hash = crypto.pbkdf2Sync(pwd, Buffer.from(salt, 'hex'), 100000, 32, 'sha256').toString('hex');
@@ -115,16 +123,27 @@ function hashPassword(pwd: string): string {
 function verifyPassword(stored: string, pwd: string): boolean {
   try {
     const [saltHex, hashHex] = stored.split(':');
-    const hash = crypto.pbkdf2Sync(pwd, Buffer.from(saltHex, 'hex'), 100000, 32, 'sha256').toString('hex');
-    return hash === hashHex;
+    if (!saltHex || !hashHex) return false;
+    const hashBuf = crypto.pbkdf2Sync(pwd, Buffer.from(saltHex, 'hex'), 100000, 32, 'sha256');
+    const storedBuf = Buffer.from(hashHex, 'hex');
+    if (hashBuf.length !== storedBuf.length) return false;
+    return crypto.timingSafeEqual(hashBuf, storedBuf);
   } catch {
     return false;
   }
 }
 
-// In-memory active tokens
-const sessionTokens = new Map<string, string>();
-sessionTokens.set('demo-session-token-sentinel', 'user-demo-sentinel-01');
+const SESSION_TTL_MS = 30 * 24 * 60 * 60 * 1000;
+
+function createSessionToken(userId: string): string {
+  const token = `token-${crypto.randomBytes(24).toString('hex')}`;
+  const now = new Date();
+  const expiresAt = new Date(now.getTime() + SESSION_TTL_MS).toISOString();
+  db.prepare(
+    'INSERT INTO user_sessions (token, user_id, expires_at, created_at) VALUES (?, ?, ?, ?)'
+  ).run(token, userId, expiresAt, now.toISOString());
+  return token;
+}
 
 // Seed demo user if empty
 const countCheck = db.prepare("SELECT COUNT(*) as count FROM users WHERE email = 'demo@sentinelai.internal'").get() as { count: number };
@@ -227,12 +246,33 @@ async function startServer() {
   const app = express();
   app.use(express.json());
 
-  // Auth Middleware
-  function getAuthUserId(req: express.Request): string | null {
+  // Auth Middleware: rejects invalid/expired Bearer tokens instead of falling back to demo user
+  function getAuthUserId(req: express.Request, res?: express.Response): string | null {
     const authHeader = req.headers.authorization;
-    if (!authHeader) return null;
+    if (!authHeader) {
+      if (process.env.REQUIRE_AUTH === 'true' && res) {
+        res.status(401).json({ error: 'Authentication required.' });
+        return null;
+      }
+      return 'user-demo-sentinel-01';
+    }
     const token = authHeader.replace(/^Bearer\s+/i, '').trim();
-    return sessionTokens.get(token) || null;
+    if (!token) {
+      if (res) res.status(401).json({ error: 'Invalid authorization header.' });
+      return null;
+    }
+    const row = db
+      .prepare('SELECT user_id, expires_at FROM user_sessions WHERE token = ?')
+      .get(token) as { user_id: string; expires_at: string } | undefined;
+
+    if (!row || new Date(row.expires_at).getTime() <= Date.now()) {
+      if (row) {
+        db.prepare('DELETE FROM user_sessions WHERE token = ?').run(token);
+      }
+      if (res) res.status(401).json({ error: 'Invalid or expired session token.' });
+      return null;
+    }
+    return row.user_id;
   }
 
   // 1. Health check
@@ -286,8 +326,7 @@ async function startServer() {
         VALUES (?, ?, ?, ?, ?, ?, ?)
       `).run(newId, 0, 70.0, 15.0, 'EMERGENCY! I feel in danger. Location: {LOCATION}', 1, 0);
 
-      const token = `token-${crypto.randomBytes(16).toString('hex')}`;
-      sessionTokens.set(token, newId);
+      const token = createSessionToken(newId);
       res.status(201).json({
         token,
         user: {
@@ -315,8 +354,7 @@ async function startServer() {
       if (!userRow || !verifyPassword(userRow.password_hash, password)) {
         return res.status(401).json({ error: 'Invalid email or password credentials.' });
       }
-      const token = `token-${crypto.randomBytes(16).toString('hex')}`;
-      sessionTokens.set(token, userRow.id);
+      const token = createSessionToken(userRow.id);
       res.json({
         token,
         user: {
@@ -334,9 +372,21 @@ async function startServer() {
     }
   });
 
+  // 4b. Logout (revokes persistent session token)
+  app.post('/api/auth/logout', (req, res) => {
+    const authHeader = req.headers.authorization;
+    if (authHeader) {
+      const token = authHeader.replace(/^Bearer\s+/i, '').trim();
+      if (token) {
+        db.prepare('DELETE FROM user_sessions WHERE token = ?').run(token);
+      }
+    }
+    res.json({ message: 'Logged out.' });
+  });
+
   // 5. Auth: Me & Profile
   app.get('/api/auth/me', (req, res) => {
-    const userId = getAuthUserId(req) || 'user-demo-sentinel-01';
+    const userId = getAuthUserId(req, res); if (!userId) return;
     const userRow = db.prepare('SELECT id, name, email, phone, emergency_message, sample_data_mode, created_at FROM users WHERE id = ?').get(userId) as any;
     if (!userRow) {
       return res.status(404).json({ error: 'User not found' });
@@ -355,7 +405,7 @@ async function startServer() {
   });
 
   app.get('/api/profile', (req, res) => {
-    const userId = getAuthUserId(req) || 'user-demo-sentinel-01';
+    const userId = getAuthUserId(req, res); if (!userId) return;
     const userRow = db.prepare('SELECT id, name, email, phone, emergency_message, sample_data_mode, created_at FROM users WHERE id = ?').get(userId) as any;
     if (!userRow) {
       return res.status(404).json({ error: 'Profile not found' });
@@ -374,7 +424,7 @@ async function startServer() {
   });
 
   app.put('/api/profile', (req, res) => {
-    const userId = getAuthUserId(req) || 'user-demo-sentinel-01';
+    const userId = getAuthUserId(req, res); if (!userId) return;
     const { name, phone, emergencyMessage } = req.body;
     db.prepare('UPDATE users SET name = COALESCE(?, name), phone = COALESCE(?, phone), emergency_message = COALESCE(?, emergency_message) WHERE id = ?')
       .run(name || null, phone || null, emergencyMessage || null, userId);
@@ -383,7 +433,7 @@ async function startServer() {
 
   // Consolidated Dashboard state
   app.get('/api/dashboard', (req, res) => {
-    const userId = getAuthUserId(req) || 'user-demo-sentinel-01';
+    const userId = getAuthUserId(req, res); if (!userId) return;
     const userRow = db.prepare('SELECT id, name, email, phone FROM users WHERE id = ?').get(userId) as any;
     const contactsCount = (db.prepare('SELECT COUNT(*) as count FROM emergency_contacts WHERE user_id = ?').get(userId) as any)?.count || 0;
     const recentEvents = db.prepare('SELECT * FROM safety_events WHERE user_id = ? ORDER BY timestamp DESC LIMIT 6').all(userId) as any[];
@@ -425,7 +475,7 @@ async function startServer() {
 
   // 6. Risk Analysis (Calls Python Isolation Forest ML Engine)
   app.post('/api/risk/analyze', (req, res) => {
-    const userId = getAuthUserId(req) || 'user-demo-sentinel-01';
+    const userId = getAuthUserId(req, res); if (!userId) return;
     const payload = req.body || {};
     let assessment: any = null;
 
@@ -503,7 +553,7 @@ async function startServer() {
 
   // 7. Emergency Contacts CRUD
   app.get(['/api/contacts', '/api/emergency-contacts'], (req, res) => {
-    const userId = getAuthUserId(req) || 'user-demo-sentinel-01';
+    const userId = getAuthUserId(req, res); if (!userId) return;
     const rows = db.prepare('SELECT * FROM emergency_contacts WHERE user_id = ? ORDER BY priority ASC').all(userId) as any[];
     res.json({
       contacts: rows.map(r => ({
@@ -522,7 +572,7 @@ async function startServer() {
   });
 
   app.post(['/api/contacts', '/api/emergency-contacts'], (req, res) => {
-    const userId = getAuthUserId(req) || 'user-demo-sentinel-01';
+    const userId = getAuthUserId(req, res); if (!userId) return;
     const { name, phone, relationship, priority, notifySms, notifyWhatsapp, isPreferred } = req.body;
     if (!name || !phone) {
       return res.status(400).json({ error: 'Name and phone number are required.' });
@@ -557,7 +607,7 @@ async function startServer() {
   });
 
   app.put(['/api/contacts/:id', '/api/emergency-contacts/:id'], (req, res) => {
-    const userId = getAuthUserId(req) || 'user-demo-sentinel-01';
+    const userId = getAuthUserId(req, res); if (!userId) return;
     const contactId = req.params.id;
     const { name, phone, relationship, priority, notifySms, notifyWhatsapp, isPreferred } = req.body;
 
@@ -585,7 +635,7 @@ async function startServer() {
   });
 
   app.delete(['/api/contacts/:id', '/api/emergency-contacts/:id'], (req, res) => {
-    const userId = getAuthUserId(req) || 'user-demo-sentinel-01';
+    const userId = getAuthUserId(req, res); if (!userId) return;
     const contactId = req.params.id;
     db.prepare('DELETE FROM emergency_contacts WHERE id = ? AND user_id = ?').run(contactId, userId);
     res.json({ message: 'Contact deleted successfully.' });
@@ -593,7 +643,7 @@ async function startServer() {
 
   // 8. SOS Emergency Trigger
   app.post('/api/sos', (req, res) => {
-    const userId = getAuthUserId(req) || 'user-demo-sentinel-01';
+    const userId = getAuthUserId(req, res); if (!userId) return;
     const { lat, lng, accuracy, reason } = req.body;
     const eventId = `sos-${crypto.randomBytes(4).toString('hex')}`;
     const nowIso = new Date().toISOString();
@@ -617,12 +667,12 @@ async function startServer() {
       : `EMERGENCY! ${rawTemplate} - Location: ${locSnippet} at ${new Date().toLocaleTimeString()}`;
 
     res.json({
-      status: 'SOS_DISPATCHED',
+      status: 'SOS_PREPARED',
       eventId,
       timestamp: nowIso,
       coordinates: { lat, lng, accuracy },
       sosMessage,
-      contactsNotified: contactRows.map(c => ({
+      contactsPrepared: contactRows.map(c => ({
         name: c.name,
         phone: c.phone,
         isPreferred: Boolean(c.is_preferred),
@@ -636,7 +686,7 @@ async function startServer() {
 
   // 9. Safety Check-in Workflow (Part 3.C)
   app.post('/api/checkin', (req, res) => {
-    const userId = getAuthUserId(req) || 'user-demo-sentinel-01';
+    const userId = getAuthUserId(req, res); if (!userId) return;
     const { statusType, note, lat, lng, accuracy } = req.body;
     const nowIso = new Date().toISOString();
     const checkinId = `chk-${crypto.randomBytes(4).toString('hex')}`;
@@ -684,7 +734,7 @@ async function startServer() {
 
   // 10. Safety Sessions (Part 3.B)
   app.post('/api/sessions/start', (req, res) => {
-    const userId = getAuthUserId(req) || 'user-demo-sentinel-01';
+    const userId = getAuthUserId(req, res); if (!userId) return;
     const { destination, expectedArrivalTime, checkInIntervalMinutes, notes, lat, lng } = req.body;
     const nowIso = new Date().toISOString();
     const sessionId = `sess-${crypto.randomBytes(4).toString('hex')}`;
@@ -731,7 +781,7 @@ async function startServer() {
   });
 
   app.post('/api/sessions/checkin', (req, res) => {
-    const userId = getAuthUserId(req) || 'user-demo-sentinel-01';
+    const userId = getAuthUserId(req, res); if (!userId) return;
     const { sessionId, note, lat, lng } = req.body;
     const nowIso = new Date().toISOString();
 
@@ -754,7 +804,7 @@ async function startServer() {
   });
 
   app.post('/api/sessions/complete', (req, res) => {
-    const userId = getAuthUserId(req) || 'user-demo-sentinel-01';
+    const userId = getAuthUserId(req, res); if (!userId) return;
     const { sessionId, status, lat, lng } = req.body; // 'COMPLETED' (Safe arrival) or 'CANCELLED'
     const nowIso = new Date().toISOString();
 
@@ -789,7 +839,7 @@ async function startServer() {
   });
 
   app.get('/api/sessions/active', (req, res) => {
-    const userId = getAuthUserId(req) || 'user-demo-sentinel-01';
+    const userId = getAuthUserId(req, res); if (!userId) return;
     const row = db.prepare("SELECT * FROM safety_sessions WHERE user_id = ? AND status = 'ACTIVE' ORDER BY started_at DESC LIMIT 1").get(userId) as any;
     if (!row) {
       return res.json({ session: null });
@@ -811,7 +861,7 @@ async function startServer() {
   });
 
   app.get('/api/sessions/history', (req, res) => {
-    const userId = getAuthUserId(req) || 'user-demo-sentinel-01';
+    const userId = getAuthUserId(req, res); if (!userId) return;
     const rows = db.prepare("SELECT * FROM safety_sessions WHERE user_id = ? ORDER BY started_at DESC LIMIT 20").all(userId) as any[];
     res.json({
       sessions: rows.map(r => ({
@@ -832,7 +882,7 @@ async function startServer() {
 
   // 11. Safety Readiness Center (Part 3.A)
   app.get('/api/readiness', (req, res) => {
-    const userId = getAuthUserId(req) || 'user-demo-sentinel-01';
+    const userId = getAuthUserId(req, res); if (!userId) return;
     const contactsCount = (db.prepare('SELECT COUNT(*) as count FROM emergency_contacts WHERE user_id = ?').get(userId) as any)?.count || 0;
     const dbHealthy = true;
     const aiConfigured = Boolean(geminiApiKey);
@@ -848,7 +898,7 @@ async function startServer() {
 
   // 12. Incident History & Real Analytics (Part 3.G)
   app.get(['/api/incidents', '/api/history'], (req, res) => {
-    const userId = getAuthUserId(req) || 'user-demo-sentinel-01';
+    const userId = getAuthUserId(req, res); if (!userId) return;
     const rows = db.prepare('SELECT * FROM safety_events WHERE user_id = ? ORDER BY timestamp DESC LIMIT 60').all(userId) as any[];
     res.json({
       events: rows.map(r => ({
@@ -869,7 +919,7 @@ async function startServer() {
   });
 
   app.get('/api/history/analytics', (req, res) => {
-    const userId = getAuthUserId(req) || 'user-demo-sentinel-01';
+    const userId = getAuthUserId(req, res); if (!userId) return;
     const rows = db.prepare('SELECT * FROM safety_events WHERE user_id = ?').all(userId) as any[];
     const total = rows.length;
     const sosCount = rows.filter(r => r.event_type === 'SOS_TRIGGERED').length;
@@ -905,7 +955,7 @@ async function startServer() {
   });
 
   app.post(['/api/incidents', '/api/history'], (req, res) => {
-    const userId = getAuthUserId(req) || 'user-demo-sentinel-01';
+    const userId = getAuthUserId(req, res); if (!userId) return;
     const { eventType, riskLevel, title, details, lat, lng, accuracy, source } = req.body;
     const newId = `event-${crypto.randomBytes(4).toString('hex')}`;
     const nowIso = new Date().toISOString();
@@ -947,7 +997,7 @@ async function startServer() {
   });
 
   app.delete(['/api/incidents/:id', '/api/history/:id'], (req, res) => {
-    const userId = getAuthUserId(req) || 'user-demo-sentinel-01';
+    const userId = getAuthUserId(req, res); if (!userId) return;
     db.prepare('DELETE FROM safety_events WHERE id = ? AND user_id = ?').run(req.params.id, userId);
     res.json({ message: 'Incident log entry deleted.' });
   });
@@ -974,9 +1024,61 @@ async function startServer() {
     }
   });
 
+  // 13b. Multilingual Voice Audio Analysis (Gemini Multimodal Audio)
+  app.post('/api/voice/analyze', async (req, res) => {
+    const userId = getAuthUserId(req, res); if (!userId) return;
+    const { audioBase64, mimeType } = req.body || {};
+    if (!audioBase64 || typeof audioBase64 !== 'string') {
+      return res.status(400).json({ error: 'audioBase64 is required.' });
+    }
+    if (!geminiApiKey) {
+      return res.json({ configured: false, transcript: '', isDistress: false });
+    }
+
+    try {
+      const ai = new GoogleGenAI({ apiKey: geminiApiKey });
+      const response = await ai.models.generateContent({
+        model: 'gemini-2.5-flash',
+        contents: [
+          {
+            role: 'user',
+            parts: [
+              {
+                inlineData: {
+                  mimeType: typeof mimeType === 'string' ? mimeType : 'audio/webm',
+                  data: audioBase64,
+                },
+              },
+              {
+                text: 'Listen to this short audio clip. Transcribe what is spoken in its original language or romanized form (supports English, Kannada, Hindi, Tamil, Telugu, Malayalam, Marathi, Bengali, or mixed speech). Respond ONLY with valid JSON: {"transcript":"...","language":"...","isDistress":true|false,"confidence":0.0-1.0}. Mark isDistress true ONLY if the speaker is asking for emergency help (e.g. help me, save me, kaapaadi, sahaya maadi, nannannu ulisi, bachao, mujhe bachao, meri madad karo, kaapathunga, kaapaadandi, rakshikku, vachva).',
+              },
+            ],
+          },
+        ],
+      });
+
+      const raw = (response.text || '').trim().replace(/^```json\s*|\s*```$/g, '');
+      const parsed = JSON.parse(raw);
+      return res.json({
+        configured: true,
+        transcript: parsed.transcript || '',
+        language: parsed.language || 'unknown',
+        isDistress: Boolean(parsed.isDistress),
+        confidence: typeof parsed.confidence === 'number' ? parsed.confidence : 0.75,
+      });
+    } catch (err: any) {
+      return res.status(200).json({
+        configured: true,
+        transcript: '',
+        isDistress: false,
+        error: err.message,
+      });
+    }
+  });
+
   // 14. User Settings
   app.get('/api/settings', (req, res) => {
-    const userId = getAuthUserId(req) || 'user-demo-sentinel-01';
+    const userId = getAuthUserId(req, res); if (!userId) return;
     const row = db.prepare('SELECT * FROM user_settings WHERE user_id = ?').get(userId) as any;
     if (!row) {
       return res.json({
@@ -999,7 +1101,7 @@ async function startServer() {
   });
 
   app.put('/api/settings', (req, res) => {
-    const userId = getAuthUserId(req) || 'user-demo-sentinel-01';
+    const userId = getAuthUserId(req, res); if (!userId) return;
     const { autoSosOnCriticalAnomaly, audioDistressThreshold, motionJerkThreshold, emergencySmsTemplate, sampleDataMode, simulateSensors } = req.body;
     db.prepare(`
       INSERT INTO user_settings (user_id, auto_sos, audio_distress_threshold, motion_jerk_threshold, emergency_sms_template, sample_data_mode, simulate_sensors)

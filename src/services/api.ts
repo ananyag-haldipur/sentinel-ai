@@ -32,6 +32,13 @@ class SentinelApiService {
   }
 
   logout() {
+    const token = localStorage.getItem(TOKEN_KEY);
+    if (token) {
+      fetch('/api/auth/logout', {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${token}` },
+      }).catch(() => {});
+    }
     localStorage.removeItem(TOKEN_KEY);
   }
 
@@ -344,6 +351,22 @@ class SentinelApiService {
       const err = await res.json().catch(() => ({ error: 'Guardian unavailable' }));
       throw new Error(err.error || 'Guardian request error');
     }
+    return await res.json();
+  }
+
+  async analyzeVoiceAudio(audioBase64: string, mimeType: string): Promise<{
+    configured: boolean;
+    transcript: string;
+    language?: string;
+    isDistress: boolean;
+    confidence?: number;
+  }> {
+    const res = await fetch('/api/voice/analyze', {
+      method: 'POST',
+      headers: this.getHeaders(),
+      body: JSON.stringify({ audioBase64, mimeType }),
+    });
+    if (!res.ok) return { configured: false, transcript: '', isDistress: false };
     return await res.json();
   }
 
