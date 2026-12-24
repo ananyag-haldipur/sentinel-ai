@@ -82,10 +82,15 @@ class SentinelApiService {
   }
 
   async getCurrentUser(): Promise<User | null> {
+    if (!this.getToken()) return null;
     try {
       const res = await fetch('/api/auth/me', {
         headers: this.getHeaders(),
       });
+      if (res.status === 401) {
+        localStorage.removeItem(TOKEN_KEY);
+        return null;
+      }
       if (!res.ok) return null;
       const data = await res.json();
       return data.user;

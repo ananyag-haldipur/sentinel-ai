@@ -1,7 +1,18 @@
 import React, { useState } from 'react';
-import { X, Shield, Lock, Mail, User as UserIcon, Phone, CheckCircle2, AlertCircle, ArrowRight } from 'lucide-react';
+import {
+  X,
+  Shield,
+  Lock,
+  Mail,
+  User as UserIcon,
+  Phone,
+  AlertCircle,
+  Eye,
+  EyeOff,
+} from 'lucide-react';
 import { api } from '../services/api';
 import { User } from '../types/sentinel';
+import { Button } from './ui/Button';
 
 interface LoginModalProps {
   isOpen: boolean;
@@ -9,30 +20,55 @@ interface LoginModalProps {
   onSuccess: (user: User) => void;
 }
 
-export const LoginModal: React.FC<LoginModalProps> = ({ isOpen, onClose, onSuccess }) => {
+export const LoginModal: React.FC<LoginModalProps> = ({
+  isOpen,
+  onClose,
+  onSuccess,
+}) => {
   const [mode, setMode] = useState<'login' | 'register'>('login');
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [phone, setPhone] = useState('');
   const [password, setPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
 
   if (!isOpen) return null;
 
+  const resetFields = () => {
+    setName('');
+    setEmail('');
+    setPhone('');
+    setPassword('');
+    setError(null);
+  };
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
-    setLoading(true);
 
+    if (mode === 'register' && password.length < 6) {
+      setError('Password must be at least 6 characters.');
+      return;
+    }
+
+    setLoading(true);
     try {
       if (mode === 'login') {
-        const res = await api.login({ email, password });
+        const res = await api.login({ email: email.trim(), password });
         onSuccess(res.user);
+        resetFields();
         onClose();
       } else {
-        const res = await api.register({ name, email, phone, password });
+        const res = await api.register({
+          name: name.trim(),
+          email: email.trim(),
+          phone: phone.trim(),
+          password,
+        });
         onSuccess(res.user);
+        resetFields();
         onClose();
       }
     } catch (err: any) {
@@ -51,6 +87,7 @@ export const LoginModal: React.FC<LoginModalProps> = ({ isOpen, onClose, onSucce
         password: 'Sentinel@2026',
       });
       onSuccess(res.user);
+      resetFields();
       onClose();
     } catch (err: any) {
       setError(err.message || 'Demo login failed');
@@ -60,47 +97,64 @@ export const LoginModal: React.FC<LoginModalProps> = ({ isOpen, onClose, onSucce
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#09090b]/80 backdrop-blur-sm animate-in fade-in duration-200">
-      <div className="relative w-full max-w-md bg-[#111114] border border-zinc-800 rounded-2xl shadow-2xl p-6 sm:p-8 overflow-hidden">
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-label={mode === 'login' ? 'Sign in' : 'Create account'}
+      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs overflow-y-auto"
+    >
+      <div className="relative w-full max-w-md bg-raised border border-border rounded-[24px] shadow-2xl p-6 sm:p-7 my-auto">
         {/* Close button */}
         <button
+          type="button"
           onClick={onClose}
-          className="absolute top-4 right-4 p-2 text-zinc-400 hover:text-white rounded-lg hover:bg-zinc-800/90 transition-colors cursor-pointer"
+          aria-label="Close sign in"
+          className="absolute top-4 right-4 min-w-[40px] min-h-[40px] text-ink-3 hover:text-ink rounded-full hover:bg-surface flex items-center justify-center transition-colors cursor-pointer"
         >
           <X className="w-5 h-5" />
         </button>
 
         {/* Header */}
-        <div className="flex items-center space-x-3 mb-6">
-          <div className="w-11 h-11 rounded-xl bg-zinc-100 text-zinc-950 flex items-center justify-center shadow-md shadow-blue-500/20">
-            <Shield className="w-6 h-6 text-zinc-950 stroke-[2.5]" />
+        <div className="flex items-center gap-3 mb-5 pr-8">
+          <div className="w-11 h-11 rounded-[12px] bg-accent/15 border border-accent/30 flex items-center justify-center text-accent shrink-0">
+            <Shield className="w-5 h-5" />
           </div>
           <div>
-            <h2 className="text-lg font-bold text-white tracking-wide">
-              {mode === 'login' ? 'Sign in to Sentinel AI' : 'Create Safety Account'}
+            <h2 className="text-[20px] leading-[26px] font-bold text-ink tracking-tight">
+              {mode === 'login' ? 'Sign in to Sentinel' : 'Create account'}
             </h2>
-            <p className="text-xs text-zinc-400">
-              Secure PBKDF2 authenticated session with isolated tenant storage
+            <p className="text-[13px] text-ink-3">
+              Keep your contacts, commutes, and history private
             </p>
           </div>
         </div>
 
-        {/* Mode Tabs */}
-        <div className="grid grid-cols-2 gap-1 p-1 bg-[#09090b] border border-zinc-800 rounded-xl mb-6">
+        {/* Mode Switcher */}
+        <div className="grid grid-cols-2 gap-1 p-1 bg-bg border border-border rounded-[12px] mb-5">
           <button
             type="button"
-            onClick={() => { setMode('login'); setError(null); }}
-            className={`py-2 text-xs font-semibold rounded-lg transition-all cursor-pointer ${
-              mode === 'login' ? 'bg-blue-500 text-zinc-950 shadow-md font-bold' : 'text-zinc-400 hover:text-white'
+            onClick={() => {
+              setMode('login');
+              setError(null);
+            }}
+            className={`min-h-[40px] text-[14px] font-semibold rounded-[10px] transition-colors cursor-pointer ${
+              mode === 'login'
+                ? 'bg-accent text-white shadow-xs'
+                : 'text-ink-2 hover:text-ink'
             }`}
           >
-            Sign In
+            Sign in
           </button>
           <button
             type="button"
-            onClick={() => { setMode('register'); setError(null); }}
-            className={`py-2 text-xs font-semibold rounded-lg transition-all cursor-pointer ${
-              mode === 'register' ? 'bg-blue-500 text-zinc-950 shadow-md font-bold' : 'text-zinc-400 hover:text-white'
+            onClick={() => {
+              setMode('register');
+              setError(null);
+            }}
+            className={`min-h-[40px] text-[14px] font-semibold rounded-[10px] transition-colors cursor-pointer ${
+              mode === 'register'
+                ? 'bg-accent text-white shadow-xs'
+                : 'text-ink-2 hover:text-ink'
             }`}
           >
             Register
@@ -108,8 +162,8 @@ export const LoginModal: React.FC<LoginModalProps> = ({ isOpen, onClose, onSucce
         </div>
 
         {error && (
-          <div className="flex items-center space-x-2 p-3 mb-4 rounded-xl bg-red-950/60 border border-red-500/40 text-red-300 text-xs">
-            <AlertCircle className="w-4 h-4 shrink-0 text-red-400" />
+          <div className="flex items-center gap-2 p-3 mb-4 rounded-[12px] bg-risk-high/15 border border-risk-high/35 text-risk-high text-[13px] font-medium">
+            <AlertCircle className="w-4 h-4 shrink-0" />
             <span>{error}</span>
           </div>
         )}
@@ -119,30 +173,35 @@ export const LoginModal: React.FC<LoginModalProps> = ({ isOpen, onClose, onSucce
           {mode === 'register' && (
             <>
               <div>
-                <label className="block text-xs font-semibold text-zinc-300 mb-1.5">Full Name</label>
+                <label className="block text-[13px] font-semibold text-ink-2 mb-1.5">
+                  Full name
+                </label>
                 <div className="relative">
-                  <UserIcon className="absolute left-3.5 top-3 w-4 h-4 text-zinc-500" />
+                  <UserIcon className="absolute left-3.5 top-3.5 w-4 h-4 text-ink-3" />
                   <input
                     type="text"
                     required
                     value={name}
                     onChange={(e) => setName(e.target.value)}
                     placeholder="e.g. Kavya Patel"
-                    className="w-full pl-10 pr-4 py-2.5 bg-[#09090b] border border-zinc-800 rounded-xl text-sm text-white placeholder-zinc-500 focus:outline-none focus:border-blue-500"
+                    className="w-full min-h-[48px] pl-10 pr-4 bg-bg border border-border rounded-[12px] text-[15px] text-ink placeholder:text-ink-3 focus:outline-none focus:border-accent"
                   />
                 </div>
               </div>
+
               <div>
-                <label className="block text-xs font-semibold text-zinc-300 mb-1.5">Phone Number</label>
+                <label className="block text-[13px] font-semibold text-ink-2 mb-1.5">
+                  Phone number
+                </label>
                 <div className="relative">
-                  <Phone className="absolute left-3.5 top-3 w-4 h-4 text-zinc-500" />
+                  <Phone className="absolute left-3.5 top-3.5 w-4 h-4 text-ink-3" />
                   <input
                     type="tel"
                     required
                     value={phone}
                     onChange={(e) => setPhone(e.target.value)}
                     placeholder="+91 98765 43210"
-                    className="w-full pl-10 pr-4 py-2.5 bg-[#09090b] border border-zinc-800 rounded-xl text-sm text-white placeholder-zinc-500 focus:outline-none focus:border-blue-500"
+                    className="w-full min-h-[48px] pl-10 pr-4 bg-bg border border-border rounded-[12px] text-[15px] text-ink placeholder:text-ink-3 focus:outline-none focus:border-accent"
                   />
                 </div>
               </div>
@@ -150,64 +209,79 @@ export const LoginModal: React.FC<LoginModalProps> = ({ isOpen, onClose, onSucce
           )}
 
           <div>
-            <label className="block text-xs font-semibold text-zinc-300 mb-1.5">Email Address</label>
+            <label className="block text-[13px] font-semibold text-ink-2 mb-1.5">
+              Email address
+            </label>
             <div className="relative">
-              <Mail className="absolute left-3.5 top-3 w-4 h-4 text-zinc-500" />
+              <Mail className="absolute left-3.5 top-3.5 w-4 h-4 text-ink-3" />
               <input
                 type="email"
                 required
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
-                placeholder="name@example.com"
-                className="w-full pl-10 pr-4 py-2.5 bg-[#09090b] border border-zinc-800 rounded-xl text-sm text-white placeholder-zinc-500 focus:outline-none focus:border-blue-500"
+                placeholder="you@example.com"
+                className="w-full min-h-[48px] pl-10 pr-4 bg-bg border border-border rounded-[12px] text-[15px] text-ink placeholder:text-ink-3 focus:outline-none focus:border-accent"
               />
             </div>
           </div>
 
           <div>
-            <label className="block text-xs font-semibold text-zinc-300 mb-1.5">Password</label>
+            <label className="block text-[13px] font-semibold text-ink-2 mb-1.5">
+              Password
+            </label>
             <div className="relative">
-              <Lock className="absolute left-3.5 top-3 w-4 h-4 text-zinc-500" />
+              <Lock className="absolute left-3.5 top-3.5 w-4 h-4 text-ink-3" />
               <input
-                type="password"
+                type={showPassword ? 'text' : 'password'}
                 required
                 minLength={6}
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
-                placeholder="••••••••"
-                className="w-full pl-10 pr-4 py-2.5 bg-[#09090b] border border-zinc-800 rounded-xl text-sm text-white placeholder-zinc-500 focus:outline-none focus:border-blue-500"
+                placeholder="Minimum 6 characters"
+                className="w-full min-h-[48px] pl-10 pr-11 bg-bg border border-border rounded-[12px] text-[15px] text-ink placeholder:text-ink-3 focus:outline-none focus:border-accent"
               />
+              <button
+                type="button"
+                onClick={() => setShowPassword((s) => !s)}
+                aria-label={showPassword ? 'Hide password' : 'Show password'}
+                className="absolute right-2 top-1.5 min-w-[36px] min-h-[36px] rounded-[8px] flex items-center justify-center text-ink-3 hover:text-ink cursor-pointer"
+              >
+                {showPassword ? (
+                  <EyeOff className="w-4 h-4" />
+                ) : (
+                  <Eye className="w-4 h-4" />
+                )}
+              </button>
             </div>
           </div>
 
-          <button
+          <Button
             type="submit"
+            variant="primary"
+            size="lg"
+            fullWidth
             disabled={loading}
-            className="w-full flex items-center justify-center space-x-2 py-3 px-4 rounded-xl bg-blue-600 hover:bg-blue-500 text-white font-bold text-sm shadow-md shadow-blue-500/20 active:scale-[0.99] transition-all disabled:opacity-50 cursor-pointer"
           >
-            {loading ? (
-              <span className="inline-block animate-spin rounded-full h-4 w-4 border-2 border-zinc-950 border-t-transparent" />
-            ) : (
-              <>
-                <span>{mode === 'login' ? 'Sign In to Sentinel' : 'Complete Registration'}</span>
-                <ArrowRight className="w-4 h-4" />
-              </>
-            )}
-          </button>
+            {loading
+              ? mode === 'login'
+                ? 'Signing in…'
+                : 'Creating account…'
+              : mode === 'login'
+              ? 'Sign in'
+              : 'Create account'}
+          </Button>
         </form>
 
-        {/* Demo Account Shortcut */}
-        <div className="mt-6 pt-5 border-t border-zinc-800 text-center">
-          <p className="text-xs text-zinc-400 mb-2.5">College Viva / Rapid Examiner Evaluation:</p>
-          <button
+        <div className="mt-4 pt-4 border-t border-border">
+          <Button
             type="button"
-            onClick={handleUseDemo}
+            variant="secondary"
+            fullWidth
             disabled={loading}
-            className="w-full py-2.5 px-3 rounded-xl bg-zinc-800/90 hover:bg-zinc-800 text-blue-400 text-xs font-semibold border border-zinc-700 hover:border-blue-500/50 flex items-center justify-center space-x-2 transition-all cursor-pointer"
+            onClick={handleUseDemo}
           >
-            <CheckCircle2 className="w-4 h-4 text-teal-400" />
-            <span>Load Demo Account (Aanya Sharma)</span>
-          </button>
+            Continue with demo account
+          </Button>
         </div>
       </div>
     </div>

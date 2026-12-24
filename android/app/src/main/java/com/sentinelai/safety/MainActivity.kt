@@ -41,6 +41,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var webAppInterface: SentinelWebAppInterface
     private lateinit var motionDetector: MotionDetector
     private lateinit var audioDetector: AudioDistressDetector
+    private lateinit var speechDetector: NativeSpeechDetector
     private lateinit var prefs: SharedPreferences
 
     private val permissionLauncher = registerForActivityResult(
@@ -218,10 +219,17 @@ override fun onPageFinished(view: WebView?, url: String?) {
             override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean {
                 val url = request?.url?.toString() ?: return false
 
-                // Intercept SMS intents
+                // Intercept SMS intents and preserve sms_body for Android Messages apps
                 if (url.startsWith("sms:") || url.startsWith("smsto:")) {
                     try {
-                        val smsIntent = Intent(Intent.ACTION_VIEW, Uri.parse(url)).apply {
+                        val parsed = Uri.parse(url)
+                        val bodyParam = parsed.getQueryParameter("body")
+                        val recipientPart = url.substringAfter(":").substringBefore("?")
+                        val smsIntent = Intent(Intent.ACTION_SENDTO).apply {
+                            data = Uri.parse("smsto:$recipientPart")
+                            if (!bodyParam.isNullOrEmpty()) {
+                                putExtra("sms_body", bodyParam)
+                            }
                             flags = Intent.FLAG_ACTIVITY_NEW_TASK
                         }
                         startActivity(smsIntent)
@@ -317,6 +325,38 @@ override fun onPageFinished(view: WebView?, url: String?) {
             webAppInterface.dispatchAudioTelemetry(rmsEnergy, isKeywordDistress)
         }
         audioDetector.startListening()
+
+        // 4. Native Android SpeechRecognizer (used when user enables Voice Keyword Guard)
+        speechDetector = NativeSpeechDetector(
+            this,
+            onTranscript = { transcript, isFinal ->
+                webAppInterface.dispatchNativeSpeechResult(transcript, isFinal)
+            },
+            onRmsLevel = { rmsPercent ->
+                webAppInterface.dispatchAudioTelemetry(rmsPercent, false)
+            }
+        )
+    }
+
+    fun startSpeechRecognition(languageTag: String) {
+        // Free the hardware mic from AudioRecord before starting SpeechRecognizer
+        if (::audioDetector.isInitialized) {
+            audioDetector.stopListening()
+        }
+        if (::speechDetector.isInitialized) {
+            if (speechDetector.isAvailable()) {
+                speechDetector.startListening(languageTag)
+            } else {
+                // Fallback to RMS acoustic detector if SpeechRecognizer service is missing
+                if (::audioDetector.isInitialized) audioDetector.startListening()
+            }
+        }
+    }
+
+    fun stopSpeechRecognition() {
+        if (::speechDetector.isInitialized) {
+            speechDetector.stopListening()
+        }
     }
 
     fun setAudioMonitoringEnabled(enabled: Boolean) {
@@ -333,6 +373,7 @@ override fun onPageFinished(view: WebView?, url: String?) {
         LocationService.locationListener = null
         if (::motionDetector.isInitialized) motionDetector.stopMonitoring()
         if (::audioDetector.isInitialized) audioDetector.stopListening()
+        if (::speechDetector.isInitialized) speechDetector.destroy()
     }
 
     @Deprecated("Deprecated in Java")

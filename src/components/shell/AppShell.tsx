@@ -190,14 +190,14 @@ export const AppShell: React.FC<AppShellProps> = ({
           >
             <div className="flex items-center gap-3 min-w-0">
               <div className="w-9 h-9 rounded-full bg-accent text-white flex items-center justify-center font-bold text-[14px] shrink-0">
-                {user ? user.name.slice(0, 1).toUpperCase() : 'A'}
+                {user ? user.name.slice(0, 1).toUpperCase() : '?'}
               </div>
               <div className="min-w-0 text-left">
                 <div className="text-[14px] font-semibold text-ink truncate">
-                  {user ? user.name : 'Aanya Sharma'}
+                  {user ? user.name : 'Not signed in'}
                 </div>
                 <div className="text-[12px] text-ink-3 truncate">
-                  Contacts, History, Settings
+                  {user ? 'Contacts, History, Settings' : 'Sign in or register'}
                 </div>
               </div>
             </div>
@@ -243,7 +243,7 @@ export const AppShell: React.FC<AppShellProps> = ({
               className="relative min-w-[44px] min-h-[44px] flex items-center justify-center rounded-full cursor-pointer"
             >
               <div className="w-9 h-9 rounded-full bg-accent text-white flex items-center justify-center font-bold text-[14px]">
-                {user ? user.name.slice(0, 1).toUpperCase() : 'A'}
+                {user ? user.name.slice(0, 1).toUpperCase() : '?'}
               </div>
               {readinessPendingCount > 0 && (
                 <span className="absolute top-1.5 right-1.5 w-2.5 h-2.5 rounded-full bg-risk-mod border-2 border-bg" />
@@ -325,8 +325,8 @@ export const AppShell: React.FC<AppShellProps> = ({
       <Sheet
         isOpen={avatarSheetOpen}
         onClose={() => setAvatarSheetOpen(false)}
-        title={user ? user.name : 'Aanya Sharma'}
-        subtitle={user ? user.email : 'Demo profile'}
+        title={user ? user.name : 'Not signed in'}
+        subtitle={user ? user.email : 'Sign in to sync your personal safety data'}
       >
         <div className="space-y-4">
           <div className="bg-surface border border-border rounded-[16px] divide-y divide-border overflow-hidden">

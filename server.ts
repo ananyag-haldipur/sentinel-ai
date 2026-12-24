@@ -674,7 +674,7 @@ async function startServer() {
         notifySms: Boolean(c.notify_sms),
         notifyWhatsapp: Boolean(c.notify_whatsapp),
       })),
-      smsIntentUrl: `sms:?body=${encodeURIComponent(sosMessage)}`,
+      smsIntentUrl: `sms:${contactRows.map(c => c.phone).join(',')}?body=${encodeURIComponent(sosMessage)}`,
       whatsappShareUrl: `https://api.whatsapp.com/send?text=${encodeURIComponent(sosMessage)}`,
     });
   });

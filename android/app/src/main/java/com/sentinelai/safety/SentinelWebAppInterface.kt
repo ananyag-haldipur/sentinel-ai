@@ -199,6 +199,40 @@ class SentinelWebAppInterface(
     }
 
     /**
+     * Starts native Android SpeechRecognizer for multilingual keyword SOS detection
+     */
+    @JavascriptInterface
+    fun startNativeSpeechRecognition(languageTag: String) {
+        val act = activityRef.get() as? MainActivity ?: return
+        act.runOnUiThread {
+            if (!isTrustedWebViewOrigin(webView.url)) return@runOnUiThread
+            act.startSpeechRecognition(languageTag)
+        }
+    }
+
+    @JavascriptInterface
+    fun stopNativeSpeechRecognition() {
+        val act = activityRef.get() as? MainActivity ?: return
+        act.runOnUiThread {
+            if (!isTrustedWebViewOrigin(webView.url)) return@runOnUiThread
+            act.stopSpeechRecognition()
+        }
+    }
+
+    /**
+     * Dispatches recognized speech transcript from Android SpeechRecognizer into React web state
+     */
+    fun dispatchNativeSpeechResult(transcript: String, isFinal: Boolean) {
+        val safeJsonString = JSONObject.quote(transcript)
+        webView.post {
+            webView.evaluateJavascript(
+                "window.onNativeSpeechResult && window.onNativeSpeechResult($safeJsonString, $isFinal);",
+                null
+            )
+        }
+    }
+
+    /**
      * Dispatches native GPS location fix directly into React web state
      */
     fun dispatchLocationTelemetry(latitude: Double, longitude: Double, accuracy: Float, speed: Float) {

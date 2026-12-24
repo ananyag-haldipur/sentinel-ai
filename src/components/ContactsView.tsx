@@ -216,7 +216,12 @@ export const ContactsView: React.FC<ContactsViewProps> = ({
               <span>Send SMS</span>
             </a>
             <a
-              href={`https://wa.me/${menuContact.phone.replace(/[^0-9]/g, '')}`}
+              href={`https://wa.me/${(() => {
+                const digits = menuContact.phone.replace(/[^0-9]/g, '');
+                return digits.length === 10 ? `91${digits}` : digits;
+              })()}?text=${encodeURIComponent(
+                'Sentinel AI Safety Check: Testing my emergency contact message.'
+              )}`}
               target="_blank"
               rel="noreferrer"
               className="w-full min-h-[48px] px-4 rounded-[12px] bg-raised border border-border text-ink font-semibold text-[15px] flex items-center justify-center gap-2"

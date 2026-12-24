@@ -204,11 +204,15 @@ export const SosModal: React.FC<SosModalProps> = ({
   if (!isOpen) return null;
 
   const smsBody = sosResult?.sosMessage || fallbackMessage;
+  const phonesCsv = effectiveContacts.map((c) => c.phone).join(',');
   const smsHref =
     sosResult?.smsIntentUrl ||
-    `sms:${effectiveContacts.map((c) => c.phone).join(',')}?body=${encodeURIComponent(
-      smsBody
-    )}`;
+    `sms:${phonesCsv}?body=${encodeURIComponent(smsBody)}`;
+  const whatsappHref =
+    sosResult?.whatsappShareUrl ||
+    `https://api.whatsapp.com/send?text=${encodeURIComponent(smsBody)}`;
+  const hasNativeBridge =
+    typeof window !== 'undefined' && Boolean((window as any).SentinelAndroidBridge);
 
   return (
     <div
@@ -358,12 +362,44 @@ export const SosModal: React.FC<SosModalProps> = ({
                 </a>
               )}
 
+              {hasNativeBridge ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    try {
+                      (window as any).SentinelAndroidBridge.triggerNativeSos(
+                        lat || 0.0,
+                        lng || 0.0,
+                        smsBody,
+                        phonesCsv
+                      );
+                    } catch (_) {
+                      window.location.href = smsHref;
+                    }
+                  }}
+                  className="w-full min-h-[48px] px-4 rounded-[12px] bg-surface border border-border text-ink font-semibold text-[15px] flex items-center justify-center gap-2 cursor-pointer"
+                >
+                  <MessageSquare className="w-4 h-4 text-accent" />
+                  <span>Send SOS SMS automatically</span>
+                </button>
+              ) : (
+                <a
+                  href={smsHref}
+                  className="w-full min-h-[48px] px-4 rounded-[12px] bg-surface border border-border text-ink font-semibold text-[15px] flex items-center justify-center gap-2"
+                >
+                  <MessageSquare className="w-4 h-4 text-accent" />
+                  <span>Open SMS app</span>
+                </a>
+              )}
+
               <a
-                href={smsHref}
+                href={whatsappHref}
+                target="_blank"
+                rel="noreferrer"
                 className="w-full min-h-[48px] px-4 rounded-[12px] bg-surface border border-border text-ink font-semibold text-[15px] flex items-center justify-center gap-2"
               >
-                <MessageSquare className="w-4 h-4 text-accent" />
-                <span>Open SMS app</span>
+                <MessageSquare className="w-4 h-4 text-risk-low" />
+                <span>Send via WhatsApp</span>
               </a>
             </div>
 

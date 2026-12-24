@@ -107,6 +107,13 @@ export default function App() {
     setVoiceLang(lang);
     voiceLangRef.current = lang;
     localStorage.setItem('sentinel_voice_lang', lang);
+    const bridge = typeof window !== 'undefined' ? (window as any).SentinelAndroidBridge : null;
+    if (bridge && typeof bridge.startNativeSpeechRecognition === 'function' && micDesiredActiveRef.current) {
+      try {
+        bridge.startNativeSpeechRecognition(lang);
+      } catch (_) {}
+      return;
+    }
     if (speechRecognizerRef.current && micDesiredActiveRef.current) {
       try {
         speechRecognizerRef.current.stop();
@@ -135,10 +142,49 @@ export default function App() {
     setTimeout(() => setToastMessage(null), 3500);
   };
 
+  // Load user-specific isolated data (contacts, history, analytics, sessions, settings)
+  const loadUserData = async () => {
+    try {
+      const contactList = await api.getEmergencyContacts();
+      setContacts(contactList);
+    } catch (e) {
+      console.error('Failed to load contacts', e);
+    }
+
+    try {
+      const eventList = await api.getSafetyHistory();
+      setHistoryEvents(eventList);
+    } catch (e) {
+      console.error('Failed to load history', e);
+    }
+
+    try {
+      const stats = await api.getHistoryAnalytics();
+      setAnalytics(stats);
+    } catch (e) {
+      console.error('Failed to load analytics', e);
+    }
+
+    try {
+      const session = await api.getActiveSafetySession();
+      setActiveSession(session);
+      const sessHistory = await api.getSafetySessionHistory();
+      setSessionHistory(sessHistory);
+    } catch (e) {
+      console.error('Failed to load session info', e);
+    }
+
+    try {
+      const userSettings = await api.getUserSettings();
+      setSettings(userSettings);
+    } catch (e) {
+      console.error('Failed to load settings', e);
+    }
+  };
+
   // Initial Data Fetch
   useEffect(() => {
     async function initData() {
-      // 1. Health check
       try {
         const health = await api.checkHealth();
         setBackendHealth(health);
@@ -146,13 +192,11 @@ export default function App() {
         console.warn('Backend health check error:', err);
       }
 
-      // 2. Fetch current user
       const currentUser = await api.getCurrentUser();
       if (currentUser) {
         setUser(currentUser);
       }
 
-      // 3. Fetch crime hotspots
       try {
         const hotspotRes = await api.getRiskHotspots();
         setHotspots(hotspotRes.hotspots || []);
@@ -160,49 +204,8 @@ export default function App() {
         console.error('Failed to load hotspots', e);
       }
 
-      // 4. Fetch contacts
-      try {
-        const contactList = await api.getEmergencyContacts();
-        setContacts(contactList);
-      } catch (e) {
-        console.error('Failed to load contacts', e);
-      }
+      await loadUserData();
 
-      // 5. Fetch history
-      try {
-        const eventList = await api.getSafetyHistory();
-        setHistoryEvents(eventList);
-      } catch (e) {
-        console.error('Failed to load history', e);
-      }
-
-      // 6. Fetch analytics
-      try {
-        const stats = await api.getHistoryAnalytics();
-        setAnalytics(stats);
-      } catch (e) {
-        console.error('Failed to load analytics', e);
-      }
-
-      // 7. Fetch active safety session
-      try {
-        const session = await api.getActiveSafetySession();
-        setActiveSession(session);
-        const sessHistory = await api.getSafetySessionHistory();
-        setSessionHistory(sessHistory);
-      } catch (e) {
-        console.error('Failed to load session info', e);
-      }
-
-      // 8. Fetch settings
-      try {
-        const userSettings = await api.getUserSettings();
-        setSettings(userSettings);
-      } catch (e) {
-        console.error('Failed to load settings', e);
-      }
-
-      // 9. Run initial ML evaluation
       try {
         const initialRisk = await api.evaluateRisk({
           walking_speed: 1.3,
@@ -260,6 +263,37 @@ export default function App() {
         }));
 
         if (keywordDetected || (settings.autoSosOnCriticalAnomaly && rmsEnergy >= settings.audioDistressThreshold)) {
+          setSosModalOpen(true);
+        }
+      };
+
+      (window as any).onNativeSpeechResult = (transcript: string, isFinal: boolean) => {
+        const clean = (transcript || '').trim();
+        if (!clean) return;
+        setSensors((prev) => ({
+          ...prev,
+          micActive: true,
+          micPermission: 'granted',
+          lastDistressPhrase: clean,
+          lastMicReadingTime: new Date().toISOString(),
+        }));
+
+        if (Date.now() - lastVoiceTriggerRef.current < 5000) return;
+
+        const scored = scoreDistressContext({
+          transcript: clean,
+          asrConfidence: isFinal ? 0.9 : 0.75,
+          isFinal,
+          audioRms: sensorsRef.current.currentAudioLevel,
+          motionJerk: sensorsRef.current.currentMotionMagnitude,
+          currentRiskLevel: assessmentRef.current?.riskLevel || 'LOW',
+          hourOfDay: new Date().getHours(),
+          inActiveSession: Boolean(activeSessionRef.current),
+        });
+
+        if (scored.shouldTriggerSos) {
+          lastVoiceTriggerRef.current = Date.now();
+          showToast(`Voice SOS (${scored.languageName}): "${scored.phrase}"`);
           setSosModalOpen(true);
         }
       };
@@ -356,6 +390,9 @@ export default function App() {
 
     if (sensors.micActive) {
       micDesiredActiveRef.current = false;
+      if (bridge && typeof bridge.stopNativeSpeechRecognition === 'function') {
+        try { bridge.stopNativeSpeechRecognition(); } catch (_) {}
+      }
       if (bridge && typeof bridge.stopNativeAudioMonitoring === 'function') {
         try { bridge.stopNativeAudioMonitoring(); } catch (_) {}
       }
@@ -374,6 +411,17 @@ export default function App() {
       setSensors((prev) => ({ ...prev, micActive: false, currentAudioLevel: 0 }));
       showToast('Microphone monitoring stopped.');
       return;
+    }
+
+    // Inside native Android APK, use native SpeechRecognizer + AudioBridge instead of WebView Web Speech API
+    if (bridge && typeof bridge.startNativeSpeechRecognition === 'function') {
+      micDesiredActiveRef.current = true;
+      try {
+        bridge.startNativeSpeechRecognition(voiceLangRef.current || 'en-IN');
+        setSensors((prev) => ({ ...prev, micActive: true, micPermission: 'granted' }));
+        showToast('Native Android voice & keyword guard active.');
+        return;
+      } catch (_) {}
     }
 
     if (bridge && typeof bridge.startNativeAudioMonitoring === 'function') {
@@ -562,7 +610,8 @@ export default function App() {
           lastMotionReadingTime: new Date().toISOString(),
         }));
 
-        if (settings.autoSosOnCriticalAnomaly && jerkVal >= settings.motionJerkThreshold) {
+        const currentSettings = settingsRef.current;
+        if (currentSettings.autoSosOnCriticalAnomaly && jerkVal >= currentSettings.motionJerkThreshold) {
           setSosModalOpen(true);
         }
       }
@@ -832,8 +881,16 @@ export default function App() {
         onOpenLogin={() => setLoginModalOpen(true)}
         onLogout={() => {
           api.logout();
+          localStorage.removeItem('sentinel_cached_contacts');
           setUser(null);
-          showToast('Signed out successfully.');
+          setContacts([]);
+          setHistoryEvents([]);
+          setAnalytics(null);
+          setActiveSession(null);
+          setSessionHistory([]);
+          setCurrentTab('home');
+          setLoginModalOpen(true);
+          showToast('Signed out. Sign in or create an account.');
         }}
         onTapSos={() => {
           setSosImmediate(false);
@@ -998,8 +1055,9 @@ export default function App() {
       <LoginModal
         isOpen={loginModalOpen}
         onClose={() => setLoginModalOpen(false)}
-        onSuccess={(newUser) => {
+        onSuccess={async (newUser) => {
           setUser(newUser);
+          await loadUserData();
           showToast(`Welcome, ${newUser.name}!`);
         }}
       />
