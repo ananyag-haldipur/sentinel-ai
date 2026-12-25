@@ -661,6 +661,12 @@ async function startServer() {
       ? rawTemplate.replace('{LOCATION}', locSnippet)
       : `EMERGENCY! ${rawTemplate} - Location: ${locSnippet} at ${new Date().toLocaleTimeString()}`;
 
+    const primaryWaDigits = (() => {
+      if (!contactRows[0]?.phone) return '';
+      const d = String(contactRows[0].phone).replace(/[^0-9]/g, '');
+      return d.length === 10 ? `91${d}` : d;
+    })();
+
     res.json({
       status: 'SOS_PREPARED',
       eventId,
@@ -675,7 +681,9 @@ async function startServer() {
         notifyWhatsapp: Boolean(c.notify_whatsapp),
       })),
       smsIntentUrl: `sms:${contactRows.map(c => c.phone).join(',')}?body=${encodeURIComponent(sosMessage)}`,
-      whatsappShareUrl: `https://api.whatsapp.com/send?text=${encodeURIComponent(sosMessage)}`,
+      whatsappShareUrl: primaryWaDigits
+        ? `https://wa.me/${primaryWaDigits}?text=${encodeURIComponent(sosMessage)}`
+        : `https://api.whatsapp.com/send?text=${encodeURIComponent(sosMessage)}`,
     });
   });
 
@@ -1087,7 +1095,7 @@ async function startServer() {
       return res.json({
         autoSosOnCriticalAnomaly: false,
         audioDistressThreshold: 70.0,
-        motionJerkThreshold: 15.0,
+        motionJerkThreshold: 4.5,
         emergencySmsTemplate: 'EMERGENCY! Location: {LOCATION}',
         sampleDataMode: true,
         simulateSensors: false,

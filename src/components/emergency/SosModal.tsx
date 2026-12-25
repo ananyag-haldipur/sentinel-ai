@@ -208,9 +208,17 @@ export const SosModal: React.FC<SosModalProps> = ({
   const smsHref =
     sosResult?.smsIntentUrl ||
     `sms:${phonesCsv}?body=${encodeURIComponent(smsBody)}`;
+  const primaryDigits = primaryContact
+    ? (() => {
+        const d = primaryContact.phone.replace(/[^0-9]/g, '');
+        return d.length === 10 ? `91${d}` : d;
+      })()
+    : '';
   const whatsappHref =
     sosResult?.whatsappShareUrl ||
-    `https://api.whatsapp.com/send?text=${encodeURIComponent(smsBody)}`;
+    (primaryDigits
+      ? `https://wa.me/${primaryDigits}?text=${encodeURIComponent(smsBody)}`
+      : `https://api.whatsapp.com/send?text=${encodeURIComponent(smsBody)}`);
   const hasNativeBridge =
     typeof window !== 'undefined' && Boolean((window as any).SentinelAndroidBridge);
 

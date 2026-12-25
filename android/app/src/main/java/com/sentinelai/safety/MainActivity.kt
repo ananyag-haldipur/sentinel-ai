@@ -252,11 +252,29 @@ override fun onPageFinished(view: WebView?, url: String?) {
                     return true
                 }
 
-                // Intercept WhatsApp links
-                if (url.contains("whatsapp.com") || url.startsWith("whatsapp:")) {
+                // Intercept WhatsApp links and open WhatsApp directly with pre-filled draft
+                if (url.contains("whatsapp.com") || url.contains("wa.me") || url.startsWith("whatsapp:")) {
                     try {
-                        val waIntent = Intent(Intent.ACTION_VIEW, Uri.parse(url)).apply {
-                            flags = Intent.FLAG_ACTIVITY_NEW_TASK
+                        val parsed = Uri.parse(url)
+                        var phoneParam = parsed.getQueryParameter("phone") ?: ""
+                        if (phoneParam.isEmpty() && url.contains("wa.me/")) {
+                            phoneParam = (parsed.path ?: "").trim('/').replace(Regex("[^0-9]"), "")
+                        }
+                        val textParam = parsed.getQueryParameter("text") ?: ""
+
+                        val waIntent = if (phoneParam.isNotEmpty()) {
+                            val deepLink = "whatsapp://send?phone=$phoneParam&text=${Uri.encode(textParam)}"
+                            Intent(Intent.ACTION_VIEW, Uri.parse(deepLink)).apply {
+                                setPackage("com.whatsapp")
+                                flags = Intent.FLAG_ACTIVITY_NEW_TASK
+                            }
+                        } else {
+                            Intent(Intent.ACTION_SEND).apply {
+                                type = "text/plain"
+                                putExtra(Intent.EXTRA_TEXT, textParam)
+                                setPackage("com.whatsapp")
+                                flags = Intent.FLAG_ACTIVITY_NEW_TASK
+                            }
                         }
                         startActivity(waIntent)
                     } catch (e: Exception) {
@@ -320,11 +338,10 @@ override fun onPageFinished(view: WebView?, url: String?) {
         }
         motionDetector.startMonitoring()
 
-        // 3. Hardware Microphone Audio Distress Listener
+        // 3. Hardware Microphone Audio Distress Listener (initialized on standby so WebView mic is not locked)
         audioDetector = AudioDistressDetector(this) { rmsEnergy, isKeywordDistress ->
             webAppInterface.dispatchAudioTelemetry(rmsEnergy, isKeywordDistress)
         }
-        audioDetector.startListening()
 
         // 4. Native Android SpeechRecognizer (used when user enables Voice Keyword Guard)
         speechDetector = NativeSpeechDetector(
@@ -334,6 +351,9 @@ override fun onPageFinished(view: WebView?, url: String?) {
             },
             onRmsLevel = { rmsPercent ->
                 webAppInterface.dispatchAudioTelemetry(rmsPercent, false)
+            },
+            onFallbackToRms = {
+                if (::audioDetector.isInitialized) audioDetector.startListening()
             }
         )
     }

@@ -186,8 +186,9 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           </div>
           <input
             type="range"
-            min={6}
-            max={35}
+            min={1}
+            max={25}
+            step={0.5}
             value={motionThreshold}
             onChange={(e) => setMotionThreshold(Number(e.target.value))}
             className="w-full accent-accent cursor-pointer"

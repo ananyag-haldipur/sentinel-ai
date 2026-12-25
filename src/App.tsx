@@ -60,7 +60,7 @@ export default function App() {
   const [settings, setSettings] = useState<UserSettings>({
     autoSosOnCriticalAnomaly: false,
     audioDistressThreshold: 70.0,
-    motionJerkThreshold: 15.0,
+    motionJerkThreshold: 4.5,
     emergencySmsTemplate: 'EMERGENCY! I feel in danger. Location: {LOCATION}',
     sampleDataMode: true,
     simulateSensors: false,
@@ -443,6 +443,9 @@ export default function App() {
       micDesiredActiveRef.current = true;
 
       const audioCtx = new (window.AudioContext || (window as any).webkitAudioContext)();
+      if (audioCtx.state === 'suspended') {
+        await audioCtx.resume();
+      }
       audioContextRef.current = audioCtx;
       const source = audioCtx.createMediaStreamSource(stream);
       const analyser = audioCtx.createAnalyser();
@@ -460,8 +463,8 @@ export default function App() {
           sumSq += normalized * normalized;
         }
         const rms = Math.sqrt(sumSq / timeDomainData.length);
-        // Scale true time-domain RMS to 0-100 (normal speech ~8-25, loud shout >70)
-        const rmsPercent = Math.min(100, Math.round(rms * 220));
+        // Scale true time-domain RMS to 0-100 (normal speech ~15-45, loud shout >70)
+        const rmsPercent = Math.min(100, Math.round(rms * 350));
 
         setSensors((prev) => ({
           ...prev,

@@ -35,7 +35,7 @@ class MotionDetector(
         val registered = sensorManager?.registerListener(
             this,
             accelerometer,
-            SensorManager.SENSOR_DELAY_UI
+            SensorManager.SENSOR_DELAY_GAME
         ) ?: false
 
         isMonitoring = registered
@@ -54,9 +54,9 @@ class MotionDetector(
             val x = event.values[0]
             val y = event.values[1]
             val z = event.values[2]
-            // Calculate total acceleration vector magnitude minus gravity (~9.8 m/s²)
+            // Calculate net acceleration jerk magnitude relative to gravity (~9.8 m/s²)
             val totalMagnitude = sqrt((x * x + y * y + z * z).toDouble()).toFloat()
-            val netJerk = (totalMagnitude - 9.8f).coerceAtLeast(0f)
+            val netJerk = kotlin.math.abs(totalMagnitude - 9.8f)
             onMotionSampled(netJerk)
         }
     }

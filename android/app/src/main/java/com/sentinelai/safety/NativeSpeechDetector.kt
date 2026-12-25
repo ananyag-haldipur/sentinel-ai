@@ -17,7 +17,8 @@ import android.util.Log
 class NativeSpeechDetector(
     private val context: Context,
     private val onTranscript: (transcript: String, isFinal: Boolean) -> Unit,
-    private val onRmsLevel: (rmsPercent: Float) -> Unit
+    private val onRmsLevel: (rmsPercent: Float) -> Unit,
+    private val onFallbackToRms: () -> Unit = {}
 ) {
     companion object {
         private const val TAG = "NativeSpeechDetector"
@@ -28,6 +29,7 @@ class NativeSpeechDetector(
     private var isListening = false
     private var currentLanguage = "en-IN"
     private var isRestartScheduled = false
+    private var consecutiveFatalErrors = 0
 
     fun isAvailable(): Boolean = SpeechRecognizer.isRecognitionAvailable(context)
 
@@ -108,12 +110,27 @@ class NativeSpeechDetector(
                         isListening = false
                         return
                     }
-                    // Recoverable errors (NO_MATCH=7, SPEECH_TIMEOUT=6, BUSY=8, NETWORK=2)
+                    if (error == SpeechRecognizer.ERROR_AUDIO ||
+                        error == SpeechRecognizer.ERROR_CLIENT ||
+                        error == SpeechRecognizer.ERROR_NETWORK ||
+                        error == SpeechRecognizer.ERROR_SERVER
+                    ) {
+                        consecutiveFatalErrors++
+                        if (consecutiveFatalErrors >= 3) {
+                            Log.w(TAG, "SpeechRecognizer unavailable ($error); falling back to RMS detector")
+                            isListening = false
+                            stopInternal()
+                            onFallbackToRms()
+                            return
+                        }
+                    }
+                    // Recoverable errors (NO_MATCH=7, SPEECH_TIMEOUT=6, BUSY=8)
                     val delay = if (error == SpeechRecognizer.ERROR_RECOGNIZER_BUSY) 600L else 250L
                     scheduleRestart(delay)
                 }
 
                 override fun onResults(results: Bundle?) {
+                    consecutiveFatalErrors = 0
                     val matches = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
                     if (!matches.isNullOrEmpty()) {
                         for (phrase in matches) {
