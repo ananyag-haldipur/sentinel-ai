@@ -99,6 +99,8 @@ export default function App() {
   const speechRecognizerRef = useRef<any>(null);
   const micDesiredActiveRef = useRef<boolean>(false);
   const lastVoiceTriggerRef = useRef<number>(0);
+  const lastMotionTriggerRef = useRef<number>(0);
+  const voiceClipInFlightRef = useRef<boolean>(false);
   const settingsRef = useRef<UserSettings>(settings);
   const sensorsRef = useRef<SensorState>(sensors);
   const assessmentRef = useRef<RiskAssessment | null>(assessment);
@@ -257,7 +259,14 @@ export default function App() {
           lastMotionReadingTime: new Date().toISOString(),
         }));
 
-        if (settings.autoSosOnCriticalAnomaly && magnitude >= settings.motionJerkThreshold) {
+        const cur = settingsRef.current;
+        if (
+          cur.autoSosOnCriticalAnomaly &&
+          magnitude >= cur.motionJerkThreshold &&
+          Date.now() - lastMotionTriggerRef.current >= 5000
+        ) {
+          lastMotionTriggerRef.current = Date.now();
+          showToast(`Sudden motion detected (${magnitude.toFixed(1)} m/s²)`);
           setSosModalOpen(true);
         }
       };
@@ -271,8 +280,44 @@ export default function App() {
           lastMicReadingTime: new Date().toISOString(),
         }));
 
-        if (keywordDetected || (settings.autoSosOnCriticalAnomaly && rmsEnergy >= settings.audioDistressThreshold)) {
+        const cur = settingsRef.current;
+        if (
+          (keywordDetected || (cur.autoSosOnCriticalAnomaly && rmsEnergy >= cur.audioDistressThreshold)) &&
+          Date.now() - lastVoiceTriggerRef.current >= 5000
+        ) {
+          lastVoiceTriggerRef.current = Date.now();
           setSosModalOpen(true);
+        }
+      };
+
+      (window as any).onNativeAudioClip = async (base64Wav: string) => {
+        if (!base64Wav || voiceClipInFlightRef.current) return;
+        if (Date.now() - lastVoiceTriggerRef.current < 5000) return;
+
+        voiceClipInFlightRef.current = true;
+        try {
+          const res = await api.analyzeVoiceAudio(base64Wav, 'audio/wav');
+          if (res.transcript) {
+            setSensors((prev) => ({ ...prev, lastDistressPhrase: res.transcript }));
+            const scored = scoreDistressContext({
+              transcript: res.transcript,
+              asrConfidence: res.confidence ?? 0.85,
+              isFinal: true,
+              audioRms: sensorsRef.current.currentAudioLevel,
+              motionJerk: sensorsRef.current.currentMotionMagnitude,
+              currentRiskLevel: assessmentRef.current?.riskLevel || 'LOW',
+              hourOfDay: new Date().getHours(),
+              inActiveSession: Boolean(activeSessionRef.current),
+            });
+            if (scored.shouldTriggerSos || (res.isDistress && (res.confidence ?? 0) >= 0.7)) {
+              lastVoiceTriggerRef.current = Date.now();
+              showToast(`AI Voice SOS (${res.language || scored.languageName}): "${res.transcript}"`);
+              setSosModalOpen(true);
+            }
+          }
+        } catch (_) {
+        } finally {
+          voiceClipInFlightRef.current = false;
         }
       };
 
@@ -311,7 +356,7 @@ export default function App() {
         showToast('Native Android Hardware Bridge Connected.');
       }
     }
-  }, [settings.autoSosOnCriticalAnomaly, settings.motionJerkThreshold, settings.audioDistressThreshold]);
+  }, []);
 
   // Geolocation Handler with automatic Wi-Fi/Network fallback for indoor & desktop devices
   const requestLocation = (): Promise<{ lat: number; lng: number; accuracy: number } | null> => {

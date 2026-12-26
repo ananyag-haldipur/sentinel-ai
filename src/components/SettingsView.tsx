@@ -193,6 +193,9 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             onChange={(e) => setMotionThreshold(Number(e.target.value))}
             className="w-full accent-accent cursor-pointer"
           />
+          <p className="text-[12px] text-ink-3">
+            Requires “Auto-start SOS countdown on critical anomaly” above to be checked.
+          </p>
         </div>
 
         <div className="space-y-1.5">

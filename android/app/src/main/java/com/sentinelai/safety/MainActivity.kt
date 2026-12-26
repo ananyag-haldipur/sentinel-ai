@@ -263,8 +263,9 @@ override fun onPageFinished(view: WebView?, url: String?) {
                         val textParam = parsed.getQueryParameter("text") ?: ""
 
                         val waIntent = if (phoneParam.isNotEmpty()) {
-                            val deepLink = "whatsapp://send?phone=$phoneParam&text=${Uri.encode(textParam)}"
-                            Intent(Intent.ACTION_VIEW, Uri.parse(deepLink)).apply {
+                            // Official api.whatsapp.com/send?phone=...&text=... preserves draft message reliably
+                            val officialUrl = "https://api.whatsapp.com/send?phone=$phoneParam&text=${Uri.encode(textParam)}"
+                            Intent(Intent.ACTION_VIEW, Uri.parse(officialUrl)).apply {
                                 setPackage("com.whatsapp")
                                 flags = Intent.FLAG_ACTIVITY_NEW_TASK
                             }
@@ -276,7 +277,13 @@ override fun onPageFinished(view: WebView?, url: String?) {
                                 flags = Intent.FLAG_ACTIVITY_NEW_TASK
                             }
                         }
-                        startActivity(waIntent)
+                        try {
+                            startActivity(waIntent)
+                        } catch (_: Exception) {
+                            // Fallback if WhatsApp Business or another handler is used
+                            waIntent.setPackage(null)
+                            startActivity(waIntent)
+                        }
                     } catch (e: Exception) {
                         Toast.makeText(this@MainActivity, "WhatsApp not installed.", Toast.LENGTH_SHORT).show()
                     }
@@ -338,10 +345,16 @@ override fun onPageFinished(view: WebView?, url: String?) {
         }
         motionDetector.startMonitoring()
 
-        // 3. Hardware Microphone Audio Distress Listener (initialized on standby so WebView mic is not locked)
-        audioDetector = AudioDistressDetector(this) { rmsEnergy, isKeywordDistress ->
-            webAppInterface.dispatchAudioTelemetry(rmsEnergy, isKeywordDistress)
-        }
+        // 3. Hardware Microphone Audio Distress Listener (with WAV speech-clip capture for AI recognition)
+        audioDetector = AudioDistressDetector(
+            this,
+            onAudioAnalyzed = { rmsEnergy, isKeywordDistress ->
+                webAppInterface.dispatchAudioTelemetry(rmsEnergy, isKeywordDistress)
+            },
+            onSpeechClipReady = { base64Wav ->
+                webAppInterface.dispatchAudioClip(base64Wav)
+            }
+        )
 
         // 4. Native Android SpeechRecognizer (used when user enables Voice Keyword Guard)
         speechDetector = NativeSpeechDetector(

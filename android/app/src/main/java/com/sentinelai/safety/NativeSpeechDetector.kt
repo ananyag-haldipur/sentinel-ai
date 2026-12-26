@@ -113,11 +113,13 @@ class NativeSpeechDetector(
                     if (error == SpeechRecognizer.ERROR_AUDIO ||
                         error == SpeechRecognizer.ERROR_CLIENT ||
                         error == SpeechRecognizer.ERROR_NETWORK ||
-                        error == SpeechRecognizer.ERROR_SERVER
+                        error == SpeechRecognizer.ERROR_SERVER ||
+                        error == SpeechRecognizer.ERROR_NO_MATCH ||
+                        error == SpeechRecognizer.ERROR_SPEECH_TIMEOUT
                     ) {
                         consecutiveFatalErrors++
-                        if (consecutiveFatalErrors >= 3) {
-                            Log.w(TAG, "SpeechRecognizer unavailable ($error); falling back to RMS detector")
+                        if (consecutiveFatalErrors >= 2) {
+                            Log.w(TAG, "SpeechRecognizer did not return words ($error); falling back to AI WAV clip detector")
                             isListening = false
                             stopInternal()
                             onFallbackToRms()

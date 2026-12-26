@@ -257,6 +257,19 @@ class SentinelWebAppInterface(
     }
 
     /**
+     * Dispatches a 2-second WAV audio clip (Base64) to Gemini Audio AI in the WebView
+     */
+    fun dispatchAudioClip(base64Wav: String) {
+        val safeJson = JSONObject.quote(base64Wav)
+        webView.post {
+            webView.evaluateJavascript(
+                "window.onNativeAudioClip && window.onNativeAudioClip($safeJson);",
+                null
+            )
+        }
+    }
+
+    /**
      * Dispatches native microphone RMS energy into React web state
      */
     fun dispatchAudioTelemetry(rmsEnergy: Float, keywordDetected: Boolean) {
